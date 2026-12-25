@@ -32,10 +32,10 @@ Run mainline Klipper on the Creality Hi in place of Creality's old closed versio
 | Part | What it does | Start from |
 |---|---|---|
 | Base | Mainline Klipper at commit `d7cea5bb`, plus the reset change above | Klipper |
-| X/Y motors | Wakes the motors, sets stall homing, reads faults | K2-OpenKlipper `k2_motor_bus.py`, `k2_motor_proto.py` |
+| X/Y motors | Wakes the motors, sets the stall mode, reads faults | K2-OpenKlipper `k2_motor_bus.py`, `k2_motor_proto.py` |
 | Nozzle probe | Finds the bed with the nozzle, for Z and bed mesh | K2-OpenKlipper `prtouch_mainline.py`, `prtouch_open/` |
 | Z-up homing | Homes Z to the two top switches | The Hi's `z_align.py` |
-| Pin swap | Shares the pins the probe needs | The Hi's `io_remap.py` |
+| Pin swap | Shares the pins that the X home switch and the probe both need | The Hi's `io_remap.py` |
 | Config and macros | Start, end, pause, resume, cancel | The Hi's `printer.cfg` and macros |
 | Switch | Changes between stock and new | New |
 | Fake Hi | Lets us test without a printer | New |
@@ -53,14 +53,14 @@ Two test tools, because each catches different problems.
 **B. Live fake.** The real new Klipper connects to pretend parts that answer it:
 - three boards (main, nozzle, bed), using the Hi's real command lists
 - two X/Y motors on their own data line: wake, status, stall, faults
-- a simple machine: axis positions, end stops, top Z switches, bed height, temperatures
+- a simple machine: axis positions, X and Y home switches, top Z switches, bed height, temperatures
 
 It runs at normal speed, so it uses short test files.
 
 It must be able to fake these failures on request:
 - motor doesn't wake, or doesn't answer
 - motor fault during a move (the real key789 reply)
-- end stop or stall never triggers, or is already triggered
+- home switch or top switch never triggers, or is already triggered
 - probe triggers too early, never, or at uneven heights
 - a board disconnects
 - a heater doesn't heat
