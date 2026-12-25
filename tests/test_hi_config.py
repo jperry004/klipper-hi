@@ -2,8 +2,10 @@
 # print from a file on the live fake Hi with the Hi's real board lists.
 # Slow: set FAKE_HI_SKIP_LIVE=1 to run only the fast checks.
 # Run from the repo root: python3 -m unittest discover tests
+import json
 import os
 import pathlib
+import re
 import shutil
 import sys
 import tempfile
@@ -59,15 +61,19 @@ G1 X100 Y100 E2
 """
 
 
-def make_config(folder):
+def make_config(folder, z_pos=150.):
     text = (ROOT / "config" / "printer.cfg").read_text()
     text = text.replace("/mnt/UDISK/printer_data/gcodes", folder)
+    text = text.replace("/mnt/UDISK/printer_data/config", folder)
     # The fake's switches are at 310
     assert "top_position: 305" in text
     text = text.replace("top_position: 305", "top_position: 310")
     path = os.path.join(folder, "printer.cfg")
     pathlib.Path(path).write_text(text)
     shutil.copy(str(ROOT / "config" / "macros.cfg"), folder)
+    # Stock's record_z_pos: the fake starts at z=150 (fake_hi/README.md)
+    pathlib.Path(folder, "hi_z_pos.json").write_text(
+        json.dumps({'z_pos': z_pos}))
     return path
 
 
@@ -175,6 +181,20 @@ class LiveTest(unittest.TestCase):
             self.assertAlmostEqual(pos['z'], 50.4, delta=.3)
             self.assertAlmostEqual(p.machine.pos['z'], p.machine.pos['z1'],
                                    delta=.05)
+            # Creality's board-side Z homing was used, never more than the
+            # Hi's 15 mm safe_rising_dist (12000 steps) per command
+            z_cmds = [e for e in p.hi.traffic.events
+                      if e['dir'] == 'in' and e.get('name') in
+                      ('config_z_align_up', 'config_z_align_up_add',
+                       'query_z_align_up')]
+            self.assertTrue(z_cmds)
+            q = [e['msg'] for e in z_cmds
+                 if e['name'] == 'query_z_align_up']
+            self.assertTrue(q)
+            limits = [int(m) for m in
+                      re.findall(r'risingDist=(\d+)', '\n'.join(q))]
+            self.assertLessEqual(max(limits), 12000)
+            self.assertGreater(min(limits), 0)
 
     def test_pause_resume_cancel(self):
         with Printer() as p:
@@ -194,14 +214,17 @@ class LiveTest(unittest.TestCase):
             with self.assertRaises(Exception):
                 p.gcode("G1 X100 Y100 F6000")
 
-    def check_print_fails(self, scenario, message, stuck=None, broken=[]):
+    def check_print_fails(self, scenario, messages, stuck=None, broken=[]):
+        if isinstance(messages, str):
+            messages = (messages,)
         with Printer(scenario) as p:
             if stuck is not None:
                 p.stuck(*stuck)
             p.start(PRINT + "END_PRINT\n")
             stats = p.wait('complete', 'error')
             self.assertEqual(stats['state'], 'error', stats)
-            self.assertIn(message, stats['message'])
+            self.assertTrue(any(m in stats['message'] for m in messages),
+                            stats)
             self.assertEqual(p.hi.traffic.broken_rules, broken)
             self.assertEqual(p.machine.heaters_on(), [])
 
@@ -225,19 +248,25 @@ class LiveTest(unittest.TestCase):
                                ('x', True))
 
     def test_x_switch_dead(self):
-        self.check_print_fails('normal', "No trigger on stepper_x",
+        # PR #6 review: stall homing can end with either message
+        self.check_print_fails('normal',
+                               ("No trigger on stepper_x",
+                                "Communication timeout during homing"),
                                ('x', False))
 
     def test_one_z_switch_stuck(self):
-        self.check_print_fails('normal', "Only one Z top switch works",
+        self.check_print_fails('normal', "A Z top switch is stuck",
                                (('z1',), True))
 
     def test_one_z_switch_dead(self):
         self.check_print_fails('normal', "Only one Z top switch works",
-                               (('z',), False),
-                               # Can't be noticed without going past it, by
-                               # at most MAX_TILT
-                               ['Z driven more than 1 mm past the top (310)'])
+                               (('z',), False))
+
+    def test_both_z_switches_dead(self):
+        # Same as endstop_never for Z: board-side z_align stops at its
+        # risingDist limit, with Z motors off and no frame crash
+        self.check_print_fails('normal', "Z top switches did not trigger",
+                               (('z', 'z1'), False))
 
 
 if __name__ == '__main__':

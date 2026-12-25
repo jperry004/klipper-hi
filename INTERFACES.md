@@ -25,7 +25,7 @@ Registers itself as `probe`, with the same methods as Klipper's own `PrinterProb
 - Takes the shared pins through `hi_io_remap` and always gives them back, also after an error.
 
 ## Z homing: `[hi_z_align]` (agent 4)
-- `HI_HOME_Z_UP`: goes up until a top switch triggers, then levels both sides on their own switches. Z is then `top_position`.
+- `HI_HOME_Z_UP`: uses Creality's board-side `config_z_align_up` / `query_z_align_up` on `mcu` (Hi file `[z_align]`, Hi log). Each command steps Z at most `safe_rising_dist` (15 mm); the last stretch uses 0.9 mm steps so one dead switch cannot drive the gantry into the frame. If a command does not report both top switches, stop with a clear error and the Z motors off. Z is then `top_position` minus 3 mm. A remembered Z (`hi_z_pos.json`, like stock's `record_z_pos`) bounds the lift when Z is unhomed at start-up.
 - `HI_PROBE_Z_ZERO`: touches the bed at the current X/Y and makes that Z 0. Start 3 mm above the bed.
 - `HI_Z_TOP_CALIBRATE`: with the nozzle touching the bed, works out `top_position`. Each printer needs this once. If it is more than about 0.6 mm wrong, probing stops with an error.
 - `G28` does all of this through `[homing_override]`. Klipper's own probe homing is not used.
