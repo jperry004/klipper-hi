@@ -29,7 +29,9 @@ PIN_SETTLE_TIME = 0.7
 WAKE_TIME = 2.2
 WAKE_ATTEMPTS = 3
 STALL_RELEASE_TIME = 0.3
-# A lost reply is not a fault (K2 code), so only tell the user
+# A lost reply is not a fault (K2 code), so only tell the user. But a motor
+# that raises its stall pin and then doesn't answer is treated as a fault
+# while printing (PR #1 review), since nothing else would catch it.
 MISSED_REPLIES_WARN = 3
 
 
@@ -50,6 +52,7 @@ class HiMotor:
         # Motors that are, or may be, in homing mode
         self.armed = set()
         self.missed = {'x': 0, 'y': 0}
+        self.pin_active = {'x': False, 'y': False}
         self.reported = set()
         self.status = {a: {'ok': False, 'stall': False,
                            'errors': [], 'warnings': []} for a in ADDRS}
@@ -101,9 +104,11 @@ class HiMotor:
         for axis in sorted(ADDRS):
             pin = config.get(axis + '_stall_pin', STALL_PINS[axis])
             buttons.register_buttons(
-                [pin], lambda e, state, a=axis: self._stall_pin_changed(a))
+                [pin], lambda e, state, a=axis: self._stall_pin_changed(a,
+                                                                       state))
 
-    def _stall_pin_changed(self, axis):
+    def _stall_pin_changed(self, axis, state=1):
+        self.pin_active[axis] = bool(state)
         if self.awake and not self.armed:
             self.reactor.register_callback(lambda e: self._watch_motor(axis))
 
@@ -334,6 +339,13 @@ class HiMotor:
             status = self.read_status(axis)
         except self.printer.command_error as e:
             self.missed[axis] += 1
+            if self.pin_active[axis] and self._printing():
+                text = ("Motor %s raised its stall pin and does not answer"
+                        % (axis.upper(),))
+                logging.error("hi_motor: %s", text)
+                self.printer.send_event('hi_motor:fault', axis, [text])
+                self.printer.invoke_shutdown(text)
+                return
             if self.missed[axis] == MISSED_REPLIES_WARN:
                 logging.warning("hi_motor: %s", e)
                 self.gcode.respond_raw("!! %s" % (e,))
@@ -345,9 +357,7 @@ class HiMotor:
         text = "Motor %s fault: %s" % (axis.upper(),
                                        ", ".join(status['errors']))
         logging.error("hi_motor: %s", text)
-        idle = self.printer.lookup_object('idle_timeout')
-        moving = idle.get_status(self.reactor.monotonic())['state']
-        if moving == 'Printing':
+        if self._printing():
             self.printer.send_event('hi_motor:fault', axis, status['errors'])
             self.printer.invoke_shutdown(text)
             return
@@ -355,6 +365,10 @@ class HiMotor:
         self.gcode.respond_raw("!! %s. Home again before moving" % (text,))
         with self.gcode.get_mutex():
             self.printer.lookup_object('stepper_enable').motor_off()
+
+    def _printing(self):
+        idle = self.printer.lookup_object('idle_timeout')
+        return idle.get_status(self.reactor.monotonic())['state'] == 'Printing'
 
     # Commands
     def _get_axis(self, gcmd):
