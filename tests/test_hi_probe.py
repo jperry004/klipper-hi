@@ -743,6 +743,20 @@ class SensorSafetyTest(unittest.TestCase):
         self.assertAlmostEqual(465. - env.homing.targets[0], 200.6)
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
 
+    def test_g28_second_attempt_uses_retract_offset(self):
+        env = make_probe()
+        env.toolhead.pos = [100., 100., 200.]
+        env.toolhead.pos[2] = 10.
+        result = gcmd(env, 'G28', HOME_ATTEMPT_NUM='2')
+        session = env.probe.start_probe_session(result)
+        env.homing.script = [None]
+        with self.assertRaisesRegex(CommandError, 'No trigger'):
+            session.run_probe(result)
+        # Logical bed plane is 5 mm (homing_retract_dist); floor is -0.6.
+        self.assertAlmostEqual(env.homing.targets[0], 4.4)
+        self.assertAlmostEqual(10. - env.homing.targets[0], 5.6)
+        self.assertEqual(env.remap.release_calls, ['hi_probe'])
+
     def test_g28_trigger_is_checked_in_physical_z(self):
         env = make_probe()
         env.toolhead.pos = [100., 100., 200.]

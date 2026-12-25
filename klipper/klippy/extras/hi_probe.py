@@ -113,6 +113,9 @@ class HiProbeEndstopWrapper:
         # INTERFACES.md / load order: load hi_io_remap even if its section is
         # later in printer.cfg.
         self.remap = self.printer.load_object(config, 'hi_io_remap')
+        # Hi 6 config [stepper_z] homing_retract_dist: 5.0 (hi_data).
+        self.homing_retract_dist = config.getsection('stepper_z').getfloat(
+            'homing_retract_dist', 5.)
         self.probe_offsets = probe_offsets
         self.param_helper = param_helper
         self.z_min_position = probe_helpers.lookup_minimum_z(config)
@@ -332,7 +335,14 @@ class HiProbeEndstopWrapper:
                 or gcmd.get('HOME_ATTEMPT_NUM', None) is not None)
 
     def _g28_offset(self, gcmd, start_z):
-        if not self._is_g28(gcmd) or self._pre_force_z is None:
+        if not self._is_g28(gcmd):
+            return 0.0
+        attempt = gcmd.get('HOME_ATTEMPT_NUM', None)
+        if attempt is not None and attempt != '1':
+            # Klipper's second probe home starts after a retract move; its
+            # logical Z is shifted by homing_retract_dist from the bed plane.
+            return self.homing_retract_dist
+        if self._pre_force_z is None:
             return 0.0
         return max(0.0, start_z - self._pre_force_z)
 
