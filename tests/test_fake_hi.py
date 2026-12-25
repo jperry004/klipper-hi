@@ -204,7 +204,7 @@ class MotorBusTest(unittest.TestCase):
         self.assertEqual(c.send(0x81, [0, 0x11, 1]), b'')
         self.assertEqual(c.send(0x81, [0, 0x0c, 0x0b]), b'')
 
-    def test_stall_homing_triggers_at_the_end_of_travel(self):
+    def test_stall_mode_1_stalls_against_the_frame(self):
         machine, bus, traffic = make()
         c = BusClient(bus)
         wake(machine, c)
@@ -214,7 +214,7 @@ class MotorBusTest(unittest.TestCase):
         for _ in range(200):
             machine.move('x', -1., 0.)
         self.assertEqual(machine.pos['x'], -19.)  # Hi file travel
-        self.assertTrue(machine.read_pin('mcu', 'PA8'))
+        self.assertTrue(machine.read_pin('mcu', 'PA8'))  # stalled
         self.assertEqual(traffic.broken_rules, [])
         machine.move('x', 1., 0.)
         self.assertFalse(machine.read_pin('mcu', 'PA8'))
@@ -320,17 +320,30 @@ class BoardTest(unittest.TestCase):
 
 
 class MachineTest(unittest.TestCase):
-    def test_endstop_scenarios(self):
-        m, _, _ = make('endstop_already')
-        self.assertTrue(m.read_pin('mcu', 'PB15'))
-        self.assertTrue(m.read_pin('mcu', 'PA6'))
-        m, _, _ = make('endstop_never')
-        m.pos['z'] = 311.
-        self.assertFalse(m.read_pin('mcu', 'PB15'))
+    def test_home_switches_and_endstop_scenarios(self):
         m, _, _ = make()
+        self.assertEqual(m.read_pin('mcu', 'PC7'), 1)   # !PC7: free
+        self.assertEqual(m.read_pin('mcu', 'PB13'), 0)  # ^PB13: free
+        m.pos.update(x=-19., y=-7.)                     # Hi file: home
+        self.assertEqual(m.read_pin('mcu', 'PC7'), 0)
+        self.assertEqual(m.read_pin('nozzle_mcu', 'PB0'), 0)
+        self.assertEqual(m.read_pin('mcu', 'PB13'), 1)
+        self.assertFalse(m.read_pin('mcu', 'PA8'))  # stall pin: no trouble
         self.assertFalse(m.read_pin('mcu', 'PB14'))
         m.pos['z1'] = 310.
         self.assertTrue(m.read_pin('mcu', 'PB14'))
+        # INTERFACES.md: these scenarios act on the home and top switches,
+        # not the stall pins
+        m, _, _ = make('endstop_already')
+        self.assertTrue(m.read_pin('mcu', 'PB15'))
+        self.assertEqual(m.read_pin('mcu', 'PC7'), 0)
+        self.assertEqual(m.read_pin('mcu', 'PB13'), 1)
+        self.assertFalse(m.read_pin('mcu', 'PA6'))
+        m, _, _ = make('endstop_never')
+        m.pos.update(x=-19., y=-7., z=311.)
+        self.assertFalse(m.read_pin('mcu', 'PB15'))
+        self.assertEqual(m.read_pin('mcu', 'PC7'), 1)
+        self.assertEqual(m.read_pin('mcu', 'PB13'), 0)
 
     def test_probe_uneven_changes_per_touch(self):
         m, _, _ = make('probe_uneven')

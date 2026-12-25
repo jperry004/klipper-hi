@@ -24,12 +24,22 @@ CUTTER_X = 280.
 # counts as a broken rule, and where the frame physically stops it
 Z_TOP_ALLOWANCE = 1.
 Z_TOP_HARD = 312.
-# Hi file: stall pins X PA8, Y PA6; top Z switches PB15 (Z) and PB14 (Z1);
-# probe swap pin !PC7 on the main board (active low)
+# Hi file (HARDWARE.md): stall pins X PA8, Y PA6 (not home switches: they
+# show motor trouble); top Z switches PB15 (Z) and PB14 (Z1).
 STALL_PINS = {('mcu', 'PA8'): 'x', ('mcu', 'PA6'): 'y'}
 Z_TOP_PINS = {('mcu', 'PB15'): 'z', ('mcu', 'PB14'): 'z1'}
+# Hi file: X home switch on nozzle_mcu PB0 (pull-up, reads 0 when pressed,
+# [io_remap] comment), passed on by the nozzle board through its PA15 to the
+# main board's !PC7 (active low). The probe drives the same PA15/PC7 line.
+# Y home switch on ^PB13 (reads 1 when pressed).
+X_SWITCH_PIN = ('nozzle_mcu', 'PB0')
+Y_SWITCH_PIN = ('mcu', 'PB13')
 PROBE_PIN = ('mcu', 'PC7')
+SWAP_PIN = ('nozzle_mcu', 'PA15')
 PROBE_PIN_ACTIVE_LOW = True
+HOME_SWITCHES = {X_SWITCH_PIN: 'x', Y_SWITCH_PIN: 'y'}
+MODELLED_INPUTS = (set(STALL_PINS) | set(Z_TOP_PINS) | set(HOME_SWITCHES)
+                   | {PROBE_PIN, SWAP_PIN})
 # fake: where the head starts (machine was left mid-way), bed shape,
 # how deep the nozzle may press into the bed before it's a crash
 START = {'x': 133., 'y': 133., 'z': 150., 'z1': 150., 'e': 0.}
@@ -198,7 +208,8 @@ class Machine:
                     except ValueError:
                         continue
                     key2 = (mcu, pin)
-                    if key2 in STALL_PINS or key2 in Z_TOP_PINS:
+                    if key2 in STALL_PINS or key2 in Z_TOP_PINS \
+                            or key2 == Y_SWITCH_PIN:
                         inv[key2] = invert
         return inv
 
@@ -212,8 +223,7 @@ class Machine:
 
     def config_input(self, mcu, pin):
         key = (mcu, pin)
-        if key not in STALL_PINS and key not in Z_TOP_PINS \
-                and key != PROBE_PIN:
+        if key not in MODELLED_INPUTS:
             self.unknown_inputs.add(key)
 
     def set_output(self, mcu, pin, duty):
@@ -229,7 +239,7 @@ class Machine:
     def pin_level(self, mcu, pin):
         """Level of a pin as the board would read it back."""
         key = (mcu, pin)
-        if key in STALL_PINS or key in Z_TOP_PINS or key == PROBE_PIN:
+        if key in MODELLED_INPUTS:
             return self.read_pin(mcu, pin)
         return self.levels.get(key, 0)
 
@@ -301,26 +311,40 @@ class Machine:
         else:
             self.pos[name] = self.pos.get(name, 0.) + delta
 
-    def endstop_triggered(self, key):
+    def stall_pin_active(self, axis):
+        bus = self.bus
+        if bus is None:
+            return False
+        if bus.has_fault(axis):
+            # Assumption (no Hi log): a faulted motor raises its stall pin.
+            # Stock looks at the motors when the pin changes (Hi log, key789)
+            return True
+        # A motor in stall mode 1 that is pushed against the frame stalls
+        return bus.stall_armed(axis) and self.at_limit(axis)
+
+    def switch_pressed(self, axis):
+        """Home switches (X, Y) and top Z switches. The endstop_never and
+        endstop_already scenarios act here (INTERFACES.md), not on the stall
+        pins."""
         sc = self.scenario.name
         if sc == 'endstop_never':
             return False
         if sc == 'endstop_already':
             return True
-        if key in STALL_PINS:
-            axis = STALL_PINS[key]
-            bus = self.bus
-            if bus is None:
-                return False
-            if bus.has_fault(axis):
-                # Assumption (no Hi log): a faulted motor raises its stall
-                # pin, like a stall.
-                return True
-            return bus.stall_armed(axis) and self.at_limit(axis)
-        axis = Z_TOP_PINS[key]
+        if axis in TRAVEL:
+            # Home switches at the low end of travel (Hi file: X homes to
+            # -19, Y to -7)
+            return self.pos[axis] <= TRAVEL[axis][0] + 1e-6
         if not any(a.name == axis for a in self.axes.values()):
             axis = 'z'
         return self.pos[axis] >= Z_TOP - 1e-9
+
+    def swap_line_active(self):
+        """The nozzle board's PA15, seen as !PC7 on the main board: the X
+        switch passed through by io_remap, or the probe while it measures.
+        The fake doesn't model io_remap's own board commands (formats
+        unknown); it always passes the X switch through."""
+        return self.switch_pressed('x') or self.probe_contact()
 
     def probe_contact(self):
         sc = self.scenario
@@ -334,12 +358,20 @@ class Machine:
         return self.nozzle_z() <= trigger
 
     def read_pin(self, mcu, pin):
+        """The level a board reads on an input pin."""
         key = (mcu, pin)
-        if key in STALL_PINS or key in Z_TOP_PINS:
-            triggered = self.endstop_triggered(key)
-            return int(triggered != self.inverted.get(key, False))
-        if key == PROBE_PIN:
-            return int(self.probe_contact() != PROBE_PIN_ACTIVE_LOW)
+        if key in STALL_PINS:
+            active = self.stall_pin_active(STALL_PINS[key])
+            return int(active != self.inverted.get(key, False))
+        if key in Z_TOP_PINS:
+            active = self.switch_pressed(Z_TOP_PINS[key])
+            return int(active != self.inverted.get(key, False))
+        if key == Y_SWITCH_PIN:
+            return int(self.switch_pressed('y'))  # ^PB13: high when pressed
+        if key == X_SWITCH_PIN:
+            return int(not self.switch_pressed('x'))  # pull-up, low pressed
+        if key in (PROBE_PIN, SWAP_PIN):
+            return int(self.swap_line_active() != PROBE_PIN_ACTIVE_LOW)
         return 0
 
     def read_adc(self, mcu, pin, min_value, max_value, count, adc_max):

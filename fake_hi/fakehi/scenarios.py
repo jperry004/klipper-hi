@@ -8,10 +8,10 @@ SCENARIOS = {
     'motor_no_answer': "the X/Y motors wake, then stop answering when asked"
                        " for stall homing",
     'x_fault': "the X motor latches the key789 fault (tracking error) after"
-               " 10 mm of X travel outside stall homing, and stops"
+               " 10 mm of X travel (outside stall mode 1), and stops"
                " following its steps",
-    'endstop_never': "no end stop, stall pin or top Z switch ever triggers",
-    'endstop_already': "every end stop, stall pin and top Z switch is"
+    'endstop_never': "no X/Y home switch or top Z switch ever triggers",
+    'endstop_already': "every X/Y home switch and top Z switch is"
                        " triggered from the start",
     'probe_early': "the nozzle probe triggers 1.5 mm above the bed",
     'probe_never': "the nozzle probe never triggers",

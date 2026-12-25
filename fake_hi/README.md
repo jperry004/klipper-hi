@@ -28,9 +28,9 @@ Extra options (all optional, the fixed command line still works): `--dicts DIR` 
 | `normal` | everything works |
 | `motor_no_wake` | the X/Y motors ignore the wake-up and never answer |
 | `motor_no_answer` | the motors wake, then go silent when asked for stall homing |
-| `x_fault` | after 10 mm of X travel outside stall homing, the X motor latches the key789 fault (error bit 8) and stops following its steps |
-| `endstop_never` | no stall pin or top Z switch ever triggers |
-| `endstop_already` | every stall pin and top Z switch is triggered from the start |
+| `x_fault` | after 10 mm of X travel (outside stall mode 1), the X motor latches the key789 fault (error bit 8) and stops following its steps |
+| `endstop_never` | no X/Y home switch or top Z switch ever triggers |
+| `endstop_already` | every X/Y home switch and top Z switch is triggered from the start |
 | `probe_early` | the nozzle probe triggers 1.5 mm above the bed |
 | `probe_never` | the probe never triggers |
 | `probe_uneven` | each probe touch lands up to 0.4 mm off, at random |
@@ -59,7 +59,7 @@ The fake never uses a `hi_*` driver, so one misunderstanding can't end up in bot
 To use the real lists, save each board's data dictionary (the JSON a board sends for `identify`) as `<board>.json` in a folder under `private/`, and pass `--dicts private/<folder>`. Nothing else changes. The fake reads the old single-value `analog_in_state` that the Hi's boards send (Hi log) as well as the new one.
 
 ## What it can't do yet
-- **The Hi's own Z-up, pin swap and probe commands.** The real boards have Creality commands (`config_z_align`, `query_z_align`, `query_ioRemap` and the prtouch ones) whose formats are in `z_align.py` / `io_remap.py`, not in this repo. Until their formats are known the fake models: top switches PB15/PB14 as plain end stops, stall pins PA8/PA6, and the probe line on `!PC7` driven by the K2 `start_prtouch_pres` / `stop_prtouch_pres` commands. The Hi itself homes X on `!PC7`, Y on `^PB13` and Z with `z_align` (Hi file), so the fake's wiring is a guess there. Reading pressure or step buffers back (`read_prtouch_*`, `cont_prtouch_step`) fails on purpose: there's no Hi data to answer with.
+- **The Hi's own Z-up, pin swap and probe commands.** The real boards have Creality commands (`config_z_align`, `query_z_align`, `query_ioRemap` and the prtouch ones) whose formats are in `z_align.py` / `io_remap.py`, not in this repo. Until their formats are known the fake models: top switches PB15/PB14 as plain end stops, and the swap line (nozzle board PA15, seen on the main board as `!PC7`) driven both by the X home switch (nozzle board PB0) and by the probe once the K2 `start_prtouch_pres` / `stop_prtouch_pres` commands arm it. Y homes on `^PB13` (Hi file). The stall pins PA8/PA6 only show a motor fault, or a stall against the frame in stall mode 1. The Hi itself homes Z with `z_align` (Hi file), so the fake's Z wiring is a guess. Reading pressure or step buffers back (`read_prtouch_*`, `cont_prtouch_step`) fails on purpose: there's no Hi data to answer with.
 - **Not modelled:** SPI, I2C, neopixel, counters, accelerometers, the CFS on the motor line. Any of these fails the run as "command the fake doesn't understand".
 - **Whether X/Y follow their steps before the wake-up.** The fake says yes.
 - The probe's accuracy, real motor behaviour, the Hi's speed, heating and print quality (SPEC section 4).
