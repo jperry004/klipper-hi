@@ -11,6 +11,8 @@ import shutil
 
 # Hi file (printer.cfg) / HARDWARE.md: the X/Y motor RS-485 line
 MOTOR_SERIAL = '/dev/ttyS5'
+# INTERFACES.md: agent 2's motor section
+MOTOR_SECTION = 'hi_motor'
 
 
 def _read_text(path, seen):
@@ -98,11 +100,17 @@ def copy_for_fake(cfg_path, out_dir, ports, motor_port):
         with open(path) as f:
             lines = f.read().split('\n')
         section = None
+        motor_header = None
+        motor_has_serial = False
         for i, line in enumerate(lines):
             m = re.match(r'^\[([^\]]+)\]', line)
             if m:
                 section = m.group(1).strip()
+                if section == MOTOR_SECTION:
+                    motor_header = i
                 continue
+            if section == MOTOR_SECTION and re.match(r'^serial\s*[:=]', line):
+                motor_has_serial = True
             if section is None:
                 continue
             name = None
@@ -116,6 +124,9 @@ def copy_for_fake(cfg_path, out_dir, ports, motor_port):
                 continue
             if MOTOR_SERIAL in line:
                 lines[i] = line.replace(MOTOR_SERIAL, motor_port)
+        if motor_header is not None and not motor_has_serial:
+            # [hi_motor] uses /dev/ttyS5 when it has no serial line
+            lines.insert(motor_header + 1, 'serial: %s' % (motor_port,))
         with open(path, 'w') as f:
             f.write('\n'.join(lines))
     return os.path.join(dst_dir, os.path.basename(cfg_path))

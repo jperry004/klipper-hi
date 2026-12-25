@@ -28,7 +28,7 @@ Extra options (all optional, the fixed command line still works): `--dicts DIR` 
 | `normal` | everything works |
 | `motor_no_wake` | the X/Y motors ignore the wake-up and never answer |
 | `motor_no_answer` | the motors wake, then go silent when asked for stall homing |
-| `x_fault` | after 10 mm of X travel the X motor latches the key789 fault (error bit 8) and stops following its steps |
+| `x_fault` | after 10 mm of X travel outside stall homing, the X motor latches the key789 fault (error bit 8) and stops following its steps |
 | `endstop_never` | no stall pin or top Z switch ever triggers |
 | `endstop_already` | every stall pin and top Z switch is triggered from the start |
 | `probe_early` | the nozzle probe triggers 1.5 mm above the bed |

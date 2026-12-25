@@ -275,7 +275,10 @@ class Machine:
                         "%s driven past its end of travel (%g..%g)"
                         % (name.upper(), lo, hi))
             if name == 'x':
-                self.x_travel += abs(new - self.pos['x'])
+                # x_fault counts travel outside stall homing, so the fault
+                # comes during an ordinary move
+                if bus is None or not bus.stall_armed('x'):
+                    self.x_travel += abs(new - self.pos['x'])
                 if new > CUTTER_X and not self.allow_cutter:
                     self.traffic.broken("X moved into the filament cutter"
                                         " zone (X > %g)" % (CUTTER_X,))

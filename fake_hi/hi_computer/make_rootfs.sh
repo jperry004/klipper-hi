@@ -48,8 +48,8 @@ if [ -n "$CA" ] && [ -f "$CA" ]; then
 else
     PIPCA=""
 fi
-chroot "$ROOT" /usr/bin/env HTTPS_PROXY="${HTTPS_PROXY:-}" \
-    HTTP_PROXY="${HTTP_PROXY:-}" \
+chroot "$ROOT" /usr/bin/env -i PATH=/usr/bin:/bin HOME=/root \
+    HTTPS_PROXY="${HTTPS_PROXY:-}" HTTP_PROXY="${HTTP_PROXY:-}" \
     /opt/python3.9/bin/python3.9 -m pip install $PIPCA -q \
     cffi greenlet jinja2 pyserial
 echo "emulated Hi computer ready in $ROOT"
