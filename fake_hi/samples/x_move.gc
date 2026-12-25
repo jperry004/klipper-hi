@@ -1,0 +1,5 @@
+; x_fault check: move X without homing (plain Klipper can't wake the
+; motors, so X can't stall-home on the fake)
+SET_KINEMATIC_POSITION X=100 Y=100 Z=150
+G1 X140 F3000
+G1 X100 F3000

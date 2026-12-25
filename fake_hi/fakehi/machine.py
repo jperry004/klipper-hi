@@ -1,0 +1,415 @@
+# The pretend printer behind the fake boards: axis positions, end stops,
+# stall pins, top Z switches, the nozzle probe line, the bed, heaters and
+# the Z drivers' uart registers.
+#
+# Where the numbers come from (every Hi value says so):
+#   Hi file  = the Hi's printer.cfg / klippy.log, via HARDWARE.md
+#   fake     = made up for the fake, not a fact about the Hi
+# The fake learns pins, step sizes and directions from the config it is
+# given, so a pass means "the parts agree with each other", not "this is
+# how the Hi is wired".
+#
+# This file is part of klipper-hi and may be distributed under the GNU GPLv3.
+import os
+import random
+
+from . import KLIPPY_DIR
+from .config import Config, parse_pin
+
+# Hi file: travel X -19..285, Y -7..273, Z max 310, filament cutter near X 280
+TRAVEL = {'x': (-19., 285.), 'y': (-7., 273.)}
+Z_TOP = 310.
+CUTTER_X = 280.
+# fake: how far past the top switch Z may go (homing overshoot) before it
+# counts as a broken rule, and where the frame physically stops it
+Z_TOP_ALLOWANCE = 1.
+Z_TOP_HARD = 312.
+# Hi file: stall pins X PA8, Y PA6; top Z switches PB15 (Z) and PB14 (Z1);
+# probe swap pin !PC7 on the main board (active low)
+STALL_PINS = {('mcu', 'PA8'): 'x', ('mcu', 'PA6'): 'y'}
+Z_TOP_PINS = {('mcu', 'PB15'): 'z', ('mcu', 'PB14'): 'z1'}
+PROBE_PIN = ('mcu', 'PC7')
+PROBE_PIN_ACTIVE_LOW = True
+# fake: where the head starts (machine was left mid-way), bed shape,
+# how deep the nozzle may press into the bed before it's a crash
+START = {'x': 133., 'y': 133., 'z': 150., 'z1': 150., 'e': 0.}
+BED_TILT_X = 0.0008
+BED_TILT_Y = -0.0005
+BED_CENTER = (133., 133.)
+CRASH_DEPTH = 1.0
+AMBIENT = 25.
+# fake heating: degrees per second at full power from cold, and heat loss
+# per second per degree above ambient
+HEAT_MODEL = {'extruder': (6.0, 0.02), 'heater_bed': (1.0, 0.006)}
+DEFAULT_HEAT = (2.0, 0.01)
+TEMPERATURE_SENSORS_CFG = os.path.join(KLIPPY_DIR, 'extras',
+                                       'temperature_sensors.cfg')
+# TMC2208 register numbers (Trinamic datasheet)
+TMC_GSTAT, TMC_IFCNT, TMC_IOIN = 0x01, 0x02, 0x06
+TMC2208_VERSION = 0x20
+
+
+class Axis:
+    def __init__(self, machine, name, section, mcu, step_pin, dir_invert,
+                 step_dist):
+        self.machine = machine
+        self.name = name
+        self.section = section
+        self.mcu = mcu
+        self.step_pin = step_pin
+        self.dir_invert = dir_invert
+        self.step_dist = step_dist
+
+    def step(self, dir_level, t):
+        forward = bool(dir_level) != self.dir_invert
+        self.machine.move(self.name,
+                          self.step_dist if forward else -self.step_dist, t)
+
+
+class Heater:
+    def __init__(self, name, out_pin, sensor_pin, thermistor):
+        self.name = name
+        self.out_pin = out_pin
+        self.sensor_pin = sensor_pin
+        self.thermistor = thermistor
+        self.temp = AMBIENT
+        self.duty = 0.
+        self.gain, self.loss = HEAT_MODEL.get(name, DEFAULT_HEAT)
+
+
+def _gear_ratio(text):
+    ratio = 1.
+    if not text:
+        return ratio
+    for pair in text.split(','):
+        a, b = pair.split(':')
+        ratio *= float(a) / float(b)
+    return ratio
+
+
+def _thermistor_params(cfg, sensor_type):
+    """Steinhart-Hart points for a thermistor name, from the config's own
+    [thermistor] sections or Klipper's temperature_sensors.cfg."""
+    sec = 'thermistor ' + sensor_type
+    for c in (cfg, Config(TEMPERATURE_SENSORS_CFG)):
+        if sec in c.sections:
+            s = c.sections[sec]
+            if 'beta' in s:
+                return {'t1': float(s['temperature1']),
+                        'r1': float(s['resistance1']),
+                        'beta': float(s['beta'])}
+            pts = sorted((float(s['temperature%d' % i]),
+                          float(s['resistance%d' % i])) for i in (1, 2, 3))
+            return {'t1': pts[0][0], 'r1': pts[0][1], 't2': pts[1][0],
+                    'r2': pts[1][1], 't3': pts[2][0], 'r3': pts[2][1]}
+    return None
+
+
+class Machine:
+    def __init__(self, cfg, scenario, traffic, allow_cutter=False):
+        self.cfg = cfg
+        self.scenario = scenario
+        self.traffic = traffic
+        self.allow_cutter = allow_cutter
+        self.bus = None
+        self.boards = {}
+        self.pos = dict(START)
+        self.x_travel = 0.
+        self.last_step_time = None
+        self.step_count = 0
+        self.gcode_started = None
+        self.shutdowns = []
+        self.probe_armed = False
+        self.probe_offset = 0.
+        self.rng = random.Random(789)
+        self.outputs = {}
+        self.unknown_inputs = set()
+        self.tmc_regs = {}
+        self.last_poll = None
+        self.axes = {}
+        self._load_axes()
+        self.heaters = {}
+        self._load_heaters()
+        self.inverted = self._find_inversions()
+
+    # ---- set up from the config
+    def _load_axes(self):
+        for sec, s in self.cfg.sections.items():
+            if not (sec.startswith('stepper_') or sec == 'extruder'
+                    or sec.startswith('extruder_stepper')
+                    or sec.startswith('extruder')):
+                continue
+            if 'step_pin' not in s:
+                continue
+            name = sec[len('stepper_'):] if sec.startswith('stepper_') \
+                else 'e'
+            mcu, step_pin, _, _ = parse_pin(s['step_pin'])
+            _, _, dir_invert, _ = parse_pin(s['dir_pin'])
+            rot = float(s.get('rotation_distance', 40.))
+            full = float(s.get('full_steps_per_rotation', 200))
+            micro = float(s.get('microsteps', 16))
+            step_dist = rot / (full * micro * _gear_ratio(s.get('gear_ratio')))
+            self.axes[(mcu, step_pin)] = Axis(self, name, sec, mcu, step_pin,
+                                              dir_invert, step_dist)
+            self.pos.setdefault(name, 0.)
+
+    def _load_heaters(self):
+        for sec, s in self.cfg.sections.items():
+            if not (sec in ('extruder', 'heater_bed')
+                    or sec.startswith('heater_generic ')):
+                continue
+            if 'heater_pin' not in s or 'sensor_pin' not in s:
+                continue
+            out = parse_pin(s['heater_pin'])[:2]
+            sensor = parse_pin(s['sensor_pin'])[:2]
+            params = _thermistor_params(self.cfg, s.get('sensor_type', ''))
+            therm = None
+            if params is not None:
+                from extras import thermistor
+                therm = thermistor.Thermistor(
+                    float(s.get('pullup_resistor', 4700.)),
+                    float(s.get('inline_resistor', 0.)))
+                if 'beta' in params:
+                    therm.setup_coefficients_beta(params['t1'], params['r1'],
+                                                  params['beta'])
+                else:
+                    therm.setup_coefficients(
+                        params['t1'], params['r1'], params['t2'],
+                        params['r2'], params['t3'], params['r3'])
+            else:
+                self.traffic.note("fake: sensor type %r of [%s] is not"
+                                  " modelled" % (s.get('sensor_type'), sec))
+            self.heaters[sec] = Heater(sec, out, sensor, therm)
+
+    def _find_inversions(self):
+        """Which modelled input pins the config treats as active low."""
+        inv = {}
+        for sec, s in self.cfg.sections.items():
+            for key, val in s.items():
+                if not isinstance(val, str) or '\n' in val:
+                    continue
+                for part in val.split(','):
+                    part = part.strip()
+                    if not part or len(part) > 40 or ' ' in part:
+                        continue
+                    try:
+                        mcu, pin, invert, _ = parse_pin(part)
+                    except ValueError:
+                        continue
+                    key2 = (mcu, pin)
+                    if key2 in STALL_PINS or key2 in Z_TOP_PINS:
+                        inv[key2] = invert
+        return inv
+
+    # ---- called by the boards
+    def attach_stepper(self, mcu, step_pin, dir_pin):
+        axis = self.axes.get((mcu, step_pin))
+        if axis is None:
+            self.traffic.note("fake: stepper on %s:%s is not in the config,"
+                              " its steps move nothing" % (mcu, step_pin))
+        return axis
+
+    def config_input(self, mcu, pin):
+        key = (mcu, pin)
+        if key not in STALL_PINS and key not in Z_TOP_PINS \
+                and key != PROBE_PIN:
+            self.unknown_inputs.add(key)
+
+    def set_output(self, mcu, pin, duty):
+        self.outputs[(mcu, pin)] = duty
+        for h in self.heaters.values():
+            if h.out_pin == (mcu, pin):
+                h.duty = duty
+
+    def board_shutdown(self, name, reason):
+        self.shutdowns.append((name, reason))
+        self.traffic.note("fake: %s shut down: %s" % (name, reason))
+
+    def probe_arm(self, on):
+        self.probe_armed = on
+        if on and self.scenario.name == 'probe_uneven':
+            lim = self.scenario.probe_uneven_mm
+            self.probe_offset = self.rng.uniform(-lim, lim)
+
+    # ---- the physics
+    def bed_surface(self, x, y):
+        return (BED_TILT_X * (x - BED_CENTER[0])
+                + BED_TILT_Y * (y - BED_CENTER[1]))
+
+    def nozzle_z(self):
+        if 'z1' in self.pos and any(a.name == 'z1'
+                                    for a in self.axes.values()):
+            return (self.pos['z'] + self.pos['z1']) / 2.
+        return self.pos['z']
+
+    def at_limit(self, axis):
+        lo, hi = TRAVEL[axis]
+        p = self.pos[axis]
+        return p <= lo + 1e-6 or p >= hi - 1e-6
+
+    def move(self, name, delta, t):
+        self.last_step_time = t
+        self.step_count += 1
+        bus = self.bus
+        if name in TRAVEL:
+            if bus is not None and not bus.follows_steps(name):
+                return  # faulted or disabled motor doesn't follow steps
+            new = self.pos[name] + delta
+            lo, hi = TRAVEL[name]
+            if new < lo - 1e-9 or new > hi + 1e-9:
+                new = max(lo, min(hi, new))
+                if not (bus is not None and bus.stall_armed(name)):
+                    self.traffic.broken(
+                        "%s driven past its end of travel (%g..%g)"
+                        % (name.upper(), lo, hi))
+            if name == 'x':
+                self.x_travel += abs(new - self.pos['x'])
+                if new > CUTTER_X and not self.allow_cutter:
+                    self.traffic.broken("X moved into the filament cutter"
+                                        " zone (X > %g)" % (CUTTER_X,))
+                if (self.scenario.name == 'x_fault' and bus is not None
+                        and self.x_travel >= self.scenario.fault_after_mm):
+                    bus.fault('x')
+            self.pos[name] = new
+        elif name in ('z', 'z1'):
+            new = self.pos[name] + delta
+            if new > Z_TOP + Z_TOP_ALLOWANCE:
+                self.traffic.broken("Z driven more than %g mm past the top"
+                                    " (%g)" % (Z_TOP_ALLOWANCE, Z_TOP))
+                new = min(new, Z_TOP_HARD)
+            self.pos[name] = new
+            bed = self.bed_surface(self.pos['x'], self.pos['y'])
+            if self.nozzle_z() < bed - CRASH_DEPTH:
+                self.traffic.broken("nozzle pushed more than %g mm into the"
+                                    " bed" % (CRASH_DEPTH,))
+                self.pos[name] -= delta  # the bed stops it
+        else:
+            self.pos[name] = self.pos.get(name, 0.) + delta
+
+    def endstop_triggered(self, key):
+        sc = self.scenario.name
+        if sc == 'endstop_never':
+            return False
+        if sc == 'endstop_already':
+            return True
+        if key in STALL_PINS:
+            axis = STALL_PINS[key]
+            bus = self.bus
+            if bus is None:
+                return False
+            if bus.has_fault(axis):
+                # Assumption (no Hi log): a faulted motor raises its stall
+                # pin, like a stall.
+                return True
+            return bus.stall_armed(axis) and self.at_limit(axis)
+        axis = Z_TOP_PINS[key]
+        if not any(a.name == axis for a in self.axes.values()):
+            axis = 'z'
+        return self.pos[axis] >= Z_TOP - 1e-9
+
+    def probe_contact(self):
+        sc = self.scenario
+        if not self.probe_armed or sc.name == 'probe_never':
+            return False
+        trigger = self.bed_surface(self.pos['x'], self.pos['y'])
+        if sc.name == 'probe_early':
+            trigger += sc.probe_early_mm
+        elif sc.name == 'probe_uneven':
+            trigger += self.probe_offset
+        return self.nozzle_z() <= trigger
+
+    def read_pin(self, mcu, pin):
+        key = (mcu, pin)
+        if key in STALL_PINS or key in Z_TOP_PINS:
+            triggered = self.endstop_triggered(key)
+            return int(triggered != self.inverted.get(key, False))
+        if key == PROBE_PIN:
+            return int(self.probe_contact() != PROBE_PIN_ACTIVE_LOW)
+        return 0
+
+    def read_adc(self, mcu, pin, min_value, max_value, count, adc_max):
+        for h in self.heaters.values():
+            if h.sensor_pin == (mcu, pin) and h.thermistor is not None:
+                return h.thermistor.calc_adc(h.temp)
+        # Anything else (MCU temperature etc.): a reading in the middle of
+        # the allowed range
+        return (min_value + max_value) / 2. / (count * adc_max)
+
+    def poll(self, t):
+        if self.last_poll is None:
+            self.last_poll = t
+            return
+        dt = t - self.last_poll
+        self.last_poll = t
+        sc = self.scenario
+        for h in self.heaters.values():
+            power = h.duty
+            if sc.name == 'heater_cold' and h.name == sc.cold_heater:
+                power = 0.
+            h.temp += (h.gain * power - h.loss * (h.temp - AMBIENT)) * dt
+        if (sc.name == 'board_lost' and self.gcode_started is not None
+                and t >= self.gcode_started + sc.lost_after):
+            b = self.boards.get(sc.lost_board)
+            if b is not None and not b.lost:
+                b.lost = True
+                self.traffic.note("fake: %s disconnected (board_lost)"
+                                  % (sc.lost_board,))
+
+    # ---- TMC2208 uart (Z and Z1 drivers, Hi file)
+    def tmc_transfer(self, mcu, uart, write, read):
+        bits = int.from_bytes(write, 'little')
+        nbytes = (len(write) * 8) // 10
+        data = [(bits >> (10 * i + 1)) & 0xff for i in range(nbytes)]
+        if len(data) < 4 or data[-1] != _tmc_crc(data[:-1]):
+            self.traffic.note("fake: bad TMC uart datagram on %s" % (mcu,))
+            return b''
+        addr, reg = data[1], data[2]
+        regs = self.tmc_regs.setdefault((mcu, uart, addr), {
+            TMC_GSTAT: 0, TMC_IFCNT: 0, TMC_IOIN: TMC2208_VERSION << 24})
+        if reg & 0x80 and len(data) >= 8:
+            reg &= 0x7f
+            val = (data[3] << 24) | (data[4] << 16) | (data[5] << 8) | data[6]
+            if reg == TMC_GSTAT:
+                val = 0  # write 1 to clear
+            regs[reg] = val
+            regs[TMC_IFCNT] = (regs[TMC_IFCNT] + 1) & 0xff
+            return b''
+        if not read:
+            return b''
+        val = regs.get(reg, 0)
+        msg = [0x05, 0xff, reg, (val >> 24) & 0xff, (val >> 16) & 0xff,
+               (val >> 8) & 0xff, val & 0xff]
+        msg.append(_tmc_crc(msg))
+        out = 0
+        for i, d in enumerate(msg):
+            out |= ((d << 1) | 0x200) << (10 * i)
+        return out.to_bytes(10, 'little')
+
+    # ---- report
+    def temperatures(self):
+        out = {}
+        for name, key in (('nozzle', 'extruder'), ('bed', 'heater_bed')):
+            h = self.heaters.get(key)
+            out[name] = round(h.temp, 1) if h else None
+        return out
+
+    def heaters_on(self):
+        return [h.name for h in self.heaters.values() if h.duty > 0.]
+
+    def position(self):
+        return {'x': round(self.pos['x'], 3), 'y': round(self.pos['y'], 3),
+                'z': round(self.nozzle_z(), 3)}
+
+
+def _tmc_crc(data):
+    # Trinamic uart CRC8 (datasheet), bit order as in the TMC22xx datagram
+    crc = 0
+    for b in data:
+        for _ in range(8):
+            if (crc >> 7) ^ (b & 0x01):
+                crc = ((crc << 1) ^ 0x07) & 0xff
+            else:
+                crc = (crc << 1) & 0xff
+            b >>= 1
+    return crc
+

@@ -1,0 +1,9 @@
+; Done check for the fake Hi: talk to all boards, read temperatures, move Z.
+M105
+G28 Z
+G1 Z290 F600
+M104 S60
+M140 S40
+M109 S60
+G1 Z300 F600
+M105
