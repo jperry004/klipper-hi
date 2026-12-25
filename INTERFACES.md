@@ -8,13 +8,14 @@ Object name `hi_motor`. `axis` is `'x'` or `'y'`. Every method raises `printer.c
 | Method | Command | Does |
 |---|---|---|
 | `wake()` | `HI_MOTOR_WAKE` | Wakes both motors |
-| `arm_stall(axis)` | `HI_MOTOR_STALL AXIS=X ENABLE=1` | Stall pin acts as the home switch |
-| `disarm_stall(axis)` | `HI_MOTOR_STALL AXIS=X ENABLE=0` | Back to normal print protection |
+| `arm_stall(axis)` | `HI_MOTOR_STALL AXIS=X ENABLE=1` | Stall mode 1, which stock uses while homing |
+| `disarm_stall(axis)` | `HI_MOTOR_STALL AXIS=X ENABLE=0` | Stall mode 2, normal print protection |
 | `read_status(axis)` | `HI_MOTOR_STATUS AXIS=X` | Returns `{'ok': bool, 'stall': bool, 'errors': [str], 'warnings': [str]}` |
 | `clear_fault(axis)` | `HI_MOTOR_CLEAR AXIS=X` | Clears the fault codes |
 
 - On a fault during a move it sends the event `hi_motor:fault` with `(axis, errors)`, then stops the printer safely.
-- The stall pins are ordinary Klipper `endstop_pin`s, set in the config (agent 4).
+- X and Y home with switches, not by stall (see `HARDWARE.md`). As stock does, arm both motors before homing and disarm both after.
+- It watches the stall pins for faults: `x_stall_pin` and `y_stall_pin`, default `PA8` and `PA6`. Nothing else may use those pins.
 - `get_status()` returns `{'awake': bool, 'x': <status>, 'y': <status>}`.
 
 ## Probe: `[hi_probe]` (agent 3)
@@ -31,6 +32,11 @@ Object name `hi_io_remap`.
 - `acquire(owner)`: gives the shared pins to `owner` (a string). Raises `printer.command_error` if someone else has them.
 - `release(owner)`: gives them back. Safe to call twice.
 
+## Homing X and Y (agent 4)
+- `endstop_pin` is `!PC7` for X and `^PB13` for Y.
+- X needs the pin swap: take it through `hi_io_remap` before homing X and always give it back, also after an error.
+- A switch that is stuck on must stop the homing. Without a retract, Klipper takes a stuck switch as "home", and the head then drives into the far end. A `homing_retract_dist` above 0 makes Klipper check. If that can't work for X, check in the macro that the switch lets go after moving away.
+
 ## Config (agent 4)
 `config/printer.cfg` is the main file. Macros: `START_PRINT`, `END_PRINT`, `PAUSE`, `RESUME`, `CANCEL_PRINT`. If the Hi's own files or the slicer use other names, keep those and update this page.
 
@@ -43,6 +49,8 @@ Object name `hi_io_remap`.
 Report: `{"passed": bool, "position": {"x", "y", "z"}, "temperatures": {"nozzle", "bed"}, "broken_rules": [str], "klipper_errors": [str]}`
 
 Scenarios: `normal`, `motor_no_wake`, `motor_no_answer`, `x_fault`, `endstop_never`, `endstop_already`, `probe_early`, `probe_never`, `probe_uneven`, `board_lost`, `heater_cold`.
+
+`endstop_never` and `endstop_already` mean the X and Y home switches and the top Z switches, not the stall pins.
 
 A scenario that should fail passes only if Klipper stopped safely: heaters off, no more movement, clear message.
 
