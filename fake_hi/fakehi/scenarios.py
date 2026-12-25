@@ -5,8 +5,8 @@
 SCENARIOS = {
     'normal': "everything works",
     'motor_no_wake': "the X/Y motors ignore the wake-up and never answer",
-    'motor_no_answer': "the X/Y motors wake, then stop answering when asked"
-                       " for stall homing",
+    'motor_no_answer': "the X/Y motors wake and answer their address"
+                       " check, then stop answering",
     'x_fault': "the X motor latches the key789 fault (tracking error) after"
                " 10 mm of X travel (outside stall mode 1), and stops"
                " following its steps",

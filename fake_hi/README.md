@@ -27,7 +27,7 @@ Extra options (all optional, the fixed command line still works): `--dicts DIR` 
 |---|---|
 | `normal` | everything works |
 | `motor_no_wake` | the X/Y motors ignore the wake-up and never answer |
-| `motor_no_answer` | the motors wake, then go silent when asked for stall homing |
+| `motor_no_answer` | the motors wake and answer their address check, then go silent |
 | `x_fault` | after 10 mm of X travel (outside stall mode 1), the X motor latches the key789 fault (error bit 8) and stops following its steps |
 | `endstop_never` | no X/Y home switch or top Z switch ever triggers |
 | `endstop_already` | every X/Y home switch and top Z switch is triggered from the start |
@@ -67,6 +67,8 @@ To use the real lists, save each board's data dictionary (the JSON a board sends
 ## Found so far
 - The new Klipper refuses the Hi's `[temperature_sensor mcu_temp]`: "MCU temperature not supported on gd32f303xe". Found with the Hi's real board constants (live fake only: batch mode skips the check).
 - With plain Klipper's Z homing, a top switch that never triggers drives Z past the top of the frame (`endstop_never` fails with a broken rule).
+- The same goes for X and Y: a home switch that never triggers drives the head into the frame past the switch (the fake allows a made-up 2 mm of coasting past the switch, `HOME_OVERTRAVEL`).
+- With an X switch stuck on and the Hi's `homing_retract_dist: 0`, plain Klipper takes it as home, and the next long X move drives the head into the far end. A config problem for agent 4; the fake catches it as a broken rule.
 
 ## Tests
 `python3 -m unittest discover tests` runs `tests/test_fake_hi.py` (fast) and `tests/test_fake_hi_live.py` (about 4 minutes, starts Klipper many times). `FAKE_HI_SKIP_LIVE=1` skips the slow ones.

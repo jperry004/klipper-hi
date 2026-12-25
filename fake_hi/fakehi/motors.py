@@ -240,9 +240,11 @@ class MotorBus:
         now = time.monotonic()
         if not m.awake or not m.answering or now < m.asleep_until:
             return
-        if sc.name == 'motor_no_answer' and func == FUNC_STALL \
-                and data[:1] == bytes([STALL_HOMING]):
-            # The motor goes silent when asked for stall homing
+        if sc.name == 'motor_no_answer' and not (
+                func == FUNC_ADDR and data[:1] == b'\x02'):
+            # The motor answers its address check after the wake, then goes
+            # silent at the first other command (X and Y home on switches,
+            # so stall homing can't be the trigger)
             m.answering = False
             self.traffic.note("fake: motor 0x%02x stopped answering"
                               " (motor_no_answer)" % (addr,))

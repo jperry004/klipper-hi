@@ -23,6 +23,9 @@ CUTTER_X = 280.
 # fake: how far past the top switch Z may go (homing overshoot) before it
 # counts as a broken rule, and where the frame physically stops it
 Z_TOP_ALLOWANCE = 1.
+# MADE UP (no Hi measurement): the X and Y frame ends this far past the home
+# switch, so a homing move may coast a little past the switch at speed
+HOME_OVERTRAVEL = 2.
 Z_TOP_HARD = 312.
 # Hi file (HARDWARE.md): stall pins X PA8, Y PA6 (not home switches: they
 # show motor trouble); top Z switches PB15 (Z) and PB14 (Z1).
@@ -265,7 +268,9 @@ class Machine:
         return self.pos['z']
 
     def at_limit(self, axis):
+        """At the frame: past the home switch at the low end."""
         lo, hi = TRAVEL[axis]
+        lo -= HOME_OVERTRAVEL
         p = self.pos[axis]
         return p <= lo + 1e-6 or p >= hi - 1e-6
 
@@ -278,6 +283,7 @@ class Machine:
                 return  # faulted or disabled motor doesn't follow steps
             new = self.pos[name] + delta
             lo, hi = TRAVEL[name]
+            lo -= HOME_OVERTRAVEL  # the home switch end has some room
             if new < lo - 1e-9 or new > hi + 1e-9:
                 new = max(lo, min(hi, new))
                 if not (bus is not None and bus.stall_armed(name)):

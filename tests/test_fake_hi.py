@@ -16,7 +16,7 @@ sys.path.insert(0, str(FAKE_HI))
 from fakehi import DICTS_DIR  # noqa: E402
 from fakehi.board import FakeBoard  # noqa: E402
 from fakehi.config import Config, parse_pin  # noqa: E402
-from fakehi.machine import Machine, CUTTER_X  # noqa: E402
+from fakehi.machine import Machine, CUTTER_X, HOME_OVERTRAVEL  # noqa: E402,E501
 from fakehi.motors import MotorBus, crc8, frame  # noqa: E402
 from fakehi.scenarios import SCENARIOS, Scenario  # noqa: E402
 from fakehi.testhost import FakeHost  # noqa: E402
@@ -213,7 +213,8 @@ class MotorBusTest(unittest.TestCase):
         self.assertFalse(machine.read_pin('mcu', 'PA8'))
         for _ in range(200):
             machine.move('x', -1., 0.)
-        self.assertEqual(machine.pos['x'], -19.)  # Hi file travel
+        # Hi file travel -19, frame HOME_OVERTRAVEL past the switch
+        self.assertEqual(machine.pos['x'], -19. - HOME_OVERTRAVEL)
         self.assertTrue(machine.read_pin('mcu', 'PA8'))  # stalled
         self.assertEqual(traffic.broken_rules, [])
         machine.move('x', 1., 0.)
@@ -356,6 +357,8 @@ class MachineTest(unittest.TestCase):
 
     def test_limits_crash_and_cutter(self):
         m, _, t = make()
+        m.move('y', -7. - HOME_OVERTRAVEL / 2 - m.pos['y'], 0.)  # coasts
+        self.assertEqual(t.broken_rules, [])  # past the switch: fine
         m.move('y', 500., 0.)
         self.assertEqual(m.pos['y'], 273.)
         m.move('x', CUTTER_X + 1 - m.pos['x'], 0.)

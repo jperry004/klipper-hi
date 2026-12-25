@@ -70,6 +70,18 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(any('past the top' in r
                             for r in report['broken_rules']))
 
+    def test_stuck_x_switch_without_retract_is_caught(self):
+        # PR #4 review: with homing_retract_dist 0 (Hi file) plain Klipper
+        # takes a stuck X switch as home, and the head then drives into the
+        # far end. That's a config problem (agent 4); the fake must catch it.
+        report, _ = run('endstop_already', CFG,
+                        write('G28 X\nG1 X280 F6000\n'),
+                        log=quiet)
+        self.assertFalse(report['passed'])
+        self.assertEqual(report['klipper_errors'], [])
+        self.assertTrue(any('X driven past its end of travel' in r
+                            for r in report['broken_rules']), report)
+
     def test_heater_cold_stops_safely(self):
         report, _ = run('heater_cold', CFG, HOME_Z, log=quiet)
         self.assertTrue(report['passed'], report)
