@@ -1,0 +1,242 @@
+# Hi 6, 2026-12-24: one 5x5 bed mesh, sensor samples left out
+
+[INFO] 2026-12-24 09:19:20,833 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:19:20,834 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=55 step_bst_time=-0.003 tri_pose=-0.017 bst_pose=-0.002 bst_zoft=0.015 POS=[130.00,130.00,-0.0172]
+[INFO] 2026-12-24 09:19:20,835 [root] [gcode:respond_info:363] probe at 130.000,130.000 is z=-0.017250 z_compensation=0.015000
+[INFO] 2026-12-24 09:19:20,842 [root] [gcode:respond_info:363] probe at 130.000,130.000 is z=-0.002250
+[INFO] 2026-12-24 09:19:22,136 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:19:22,137 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=54 step_bst_time=-0.003 tri_pose=-0.019 bst_pose=-0.002 bst_zoft=0.017 POS=[130.00,130.00,-0.0185]
+[INFO] 2026-12-24 09:19:22,138 [root] [gcode:respond_info:363] probe at 130.000,130.000 is z=-0.018500 z_compensation=0.017000
+[INFO] 2026-12-24 09:19:22,139 [root] [gcode:respond_info:363] probe at 130.000,130.000 is z=-0.001500
+[INFO] 2026-12-24 09:19:23,040 [root] [gcode:respond_info:363] [G28_RE_CHECK]
+Try Times=2
+bst_z=0.015 bst_zps=[0.015,0.015,0.014] pro_zs=[0.015,0.015,0.014] pro_idxs=[4,4,4]
+bst_z=-0.002 bst_zps=[-0.002,-0.002,-0.001] pro_zs=[-0.002,-0.002,-0.001] pro_idxs=[4,4,4]
+[INFO] 2026-12-24 09:19:23,791 [root] [gcode:<lambda>:177] data_send:b'\x81\x04\x00\x11\x02' recv_result:b'\xf7\x81\x04\x00\x11\x02\x14'
+[INFO] 2026-12-24 09:19:23,792 [root] [gcode:<lambda>:177] stall mode change motor81: send:b'\x02' recv:b'\x02'
+[INFO] 2026-12-24 09:19:23,810 [root] [gcode:<lambda>:177] data_send:b'\x82\x04\x00\x11\x02' recv_result:b'\xf7\x82\x04\x00\x11\x02\x14'
+[INFO] 2026-12-24 09:19:23,811 [root] [gcode:<lambda>:177] stall mode change motor82: send:b'\x02' recv:b'\x02'
+[INFO] 2026-12-24 09:19:23,926 [root] [gcode:<lambda>:177] data_send:b'\x81\x04\x00\x0c\x0b' recv_result:b'\xf7\x81\x0b\x00\x0c\x00\x00\x00\x00\x00\x00\x00\x00\xfb'
+[INFO] 2026-12-24 09:19:23,944 [root] [gcode:<lambda>:177] data_send:b'\x82\x04\x00\x0c\x0b' recv_result:b'\xf7\x82\x0b\x00\x0c\x00\x00\x00\x00\x00\x00\x00\x00\xfb'
+[INFO] 2026-12-24 09:19:23,946 [root] [gcode:<lambda>:177] [DEBUG] calibrate--bed-mesh begin
+[INFO] 2026-12-24 09:19:23,947 [root] [gcode:<lambda>:177] [GCODE] SET_VELOCITY_LIMIT ACCEL=12000.000 ACCEL_TO_DECEL=12000.000 VELOCITY=300.000 SQUARE_CORNER_VELOCITY=8.000000
+[INFO] 2026-12-24 09:19:23,956 [root] [gcode:respond_info:363] exist_points[25], config_points[25]
+[INFO] 2026-12-24 09:19:25,964 [root] [bed_mesh:move:235] bed_mesh fade complete: Current Z: 3.0000 fade_target: 0.0000
+[INFO] 2026-12-24 09:19:27,862 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:19:27,862 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=54 step_bst_time=-0.003 tri_pose=-0.032 bst_pose=-0.015 bst_zoft=0.017 POS=[130.00,130.00,-0.0315]
+[INFO] 2026-12-24 09:19:27,864 [root] [gcode:respond_info:363] probe at 130.000,130.000 is z=-0.031500 z_compensation=0.017000
+[INFO] 2026-12-24 09:19:27,867 [root] [gcode:respond_info:363] probe at 130.000,130.000 is z=-0.014500
+[INFO] 2026-12-24 09:19:27,869 [root] [gcode:<lambda>:177] probe_z is -0.014500, can_brk is True
+[INFO] 2026-12-24 09:19:28,783 [root] [gcode:<lambda>:177] pos_x = 130.000000 ,pos_y = 130.000000, min_idx: 0 bst_z(bst_z): -0.014500000000081573
+[INFO] 2026-12-24 09:19:30,469 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:19:30,469 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=-0.137 bst_pose=-0.118 bst_zoft=0.019 POS=[130.00,190.00,-0.1365]
+[INFO] 2026-12-24 09:19:30,471 [root] [gcode:respond_info:363] probe at 130.000,190.000 is z=-0.136500 z_compensation=0.019000
+[INFO] 2026-12-24 09:19:30,477 [root] [gcode:respond_info:363] probe at 130.000,190.000 is z=-0.117500
+[INFO] 2026-12-24 09:19:30,479 [root] [gcode:<lambda>:177] probe_z is -0.117500, can_brk is True
+[INFO] 2026-12-24 09:19:31,424 [root] [gcode:<lambda>:177] pos_x = 130.000000 ,pos_y = 190.000000, min_idx: 0 bst_z(bst_z): -0.11750000000014282
+[INFO] 2026-12-24 09:19:33,138 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:19:33,139 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=52 step_bst_time=-0.004 tri_pose=-0.037 bst_pose=-0.016 bst_zoft=0.021 POS=[190.00,190.00,-0.0365]
+[INFO] 2026-12-24 09:19:33,140 [root] [gcode:respond_info:363] probe at 190.000,190.000 is z=-0.036500 z_compensation=0.021000
+[INFO] 2026-12-24 09:19:33,143 [root] [gcode:respond_info:363] probe at 190.000,190.000 is z=-0.015500
+[INFO] 2026-12-24 09:19:33,146 [root] [gcode:<lambda>:177] probe_z is -0.015500, can_brk is True
+[INFO] 2026-12-24 09:19:34,047 [root] [gcode:<lambda>:177] pos_x = 190.000000 ,pos_y = 190.000000, min_idx: 0 bst_z(bst_z): -0.015500000000204038
+[INFO] 2026-12-24 09:19:35,735 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:19:35,736 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=0.066 bst_pose=0.085 bst_zoft=0.019 POS=[190.00,130.00,0.0647]
+[INFO] 2026-12-24 09:19:35,737 [root] [gcode:respond_info:363] probe at 190.000,130.000 is z=0.066000 z_compensation=0.019000
+[INFO] 2026-12-24 09:19:35,740 [root] [gcode:respond_info:363] probe at 190.000,130.000 is z=0.085000
+[INFO] 2026-12-24 09:19:35,742 [root] [gcode:<lambda>:177] probe_z is 0.085000, can_brk is True
+[INFO] 2026-12-24 09:19:36,628 [root] [gcode:<lambda>:177] pos_x = 190.000000 ,pos_y = 130.000000, min_idx: 0 bst_z(bst_z): 0.08499999999973516
+[INFO] 2026-12-24 09:19:38,306 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:19:38,307 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=55 step_bst_time=-0.003 tri_pose=0.078 bst_pose=0.092 bst_zoft=0.014 POS=[190.00,70.00,0.0760]
+[INFO] 2026-12-24 09:19:38,308 [root] [gcode:respond_info:363] probe at 190.000,70.000 is z=0.077250 z_compensation=0.014000
+[INFO] 2026-12-24 09:19:38,314 [root] [gcode:respond_info:363] probe at 190.000,70.000 is z=0.091250
+[INFO] 2026-12-24 09:19:38,316 [root] [gcode:<lambda>:177] probe_z is 0.091250, can_brk is True
+[INFO] 2026-12-24 09:19:39,204 [root] [gcode:<lambda>:177] pos_x = 190.000000 ,pos_y = 70.000000, min_idx: 0 bst_z(bst_z): 0.09124999999967386
+[INFO] 2026-12-24 09:19:40,896 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:19:40,897 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=0.006 bst_pose=0.025 bst_zoft=0.019 POS=[130.00,70.00,0.0047]
+[INFO] 2026-12-24 09:19:40,898 [root] [gcode:respond_info:363] probe at 130.000,70.000 is z=0.004750 z_compensation=0.019000
+[INFO] 2026-12-24 09:19:40,901 [root] [gcode:respond_info:363] probe at 130.000,70.000 is z=0.023750
+[INFO] 2026-12-24 09:19:40,903 [root] [gcode:<lambda>:177] probe_z is 0.023750, can_brk is True
+[INFO] 2026-12-24 09:19:41,805 [root] [gcode:<lambda>:177] pos_x = 130.000000 ,pos_y = 70.000000, min_idx: 0 bst_z(bst_z): 0.023749999999612345
+[INFO] 2026-12-24 09:19:43,478 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:19:43,478 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=55 step_bst_time=-0.003 tri_pose=0.078 bst_pose=0.093 bst_zoft=0.015 POS=[70.00,70.00,0.0785]
+[INFO] 2026-12-24 09:19:43,480 [root] [gcode:respond_info:363] probe at 70.000,70.000 is z=0.078500 z_compensation=0.015000
+[INFO] 2026-12-24 09:19:43,486 [root] [gcode:respond_info:363] probe at 70.000,70.000 is z=0.093500
+[INFO] 2026-12-24 09:19:43,489 [root] [gcode:<lambda>:177] probe_z is 0.093500, can_brk is True
+[INFO] 2026-12-24 09:19:44,372 [root] [gcode:<lambda>:177] pos_x = 70.000000 ,pos_y = 70.000000, min_idx: 0 bst_z(bst_z): 0.09349999999955104
+[INFO] 2026-12-24 09:19:46,033 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:19:46,034 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=55 step_bst_time=-0.003 tri_pose=0.032 bst_pose=0.046 bst_zoft=0.014 POS=[70.00,130.00,0.0310]
+[INFO] 2026-12-24 09:19:46,035 [root] [gcode:respond_info:363] probe at 70.000,130.000 is z=0.032250 z_compensation=0.014000
+[INFO] 2026-12-24 09:19:46,040 [root] [gcode:respond_info:363] probe at 70.000,130.000 is z=0.046250
+[INFO] 2026-12-24 09:19:46,043 [root] [gcode:<lambda>:177] probe_z is 0.046250, can_brk is True
+[INFO] 2026-12-24 09:19:46,960 [root] [gcode:<lambda>:177] pos_x = 70.000000 ,pos_y = 130.000000, min_idx: 0 bst_z(bst_z): 0.04624999999948963
+[INFO] 2026-12-24 09:19:48,684 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:19:48,685 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=55 step_bst_time=-0.003 tri_pose=-0.065 bst_pose=-0.050 bst_zoft=0.015 POS=[70.00,190.00,-0.0653]
+[INFO] 2026-12-24 09:19:48,687 [root] [gcode:respond_info:363] probe at 70.000,190.000 is z=-0.065250 z_compensation=0.015000
+[INFO] 2026-12-24 09:19:48,689 [root] [gcode:respond_info:363] probe at 70.000,190.000 is z=-0.050250
+[INFO] 2026-12-24 09:19:48,691 [root] [gcode:<lambda>:177] probe_z is -0.050250, can_brk is True
+[INFO] 2026-12-24 09:19:49,627 [root] [gcode:<lambda>:177] pos_x = 70.000000 ,pos_y = 190.000000, min_idx: 0 bst_z(bst_z): -0.05025000000057135
+[INFO] 2026-12-24 09:19:51,370 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:19:51,371 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=55 step_bst_time=-0.003 tri_pose=-0.208 bst_pose=-0.192 bst_zoft=0.016 POS=[70.00,250.00,-0.2090]
+[INFO] 2026-12-24 09:19:51,373 [root] [gcode:respond_info:363] probe at 70.000,250.000 is z=-0.209000 z_compensation=0.016000
+[INFO] 2026-12-24 09:19:51,375 [root] [gcode:respond_info:363] probe at 70.000,250.000 is z=-0.193000
+[INFO] 2026-12-24 09:19:51,377 [root] [gcode:<lambda>:177] probe_z is -0.193000, can_brk is True
+[INFO] 2026-12-24 09:19:52,319 [root] [gcode:<lambda>:177] pos_x = 70.000000 ,pos_y = 250.000000, min_idx: 0 bst_z(bst_z): -0.19300000000063247
+[INFO] 2026-12-24 09:19:54,040 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=56 pres_bst_time=-0.005
+[INFO] 2026-12-24 09:19:54,041 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=48 step_bst_time=-0.005 tri_pose=-0.257 bst_pose=-0.229 bst_zoft=0.028 POS=[130.00,250.00,-0.2565]
+[INFO] 2026-12-24 09:19:54,043 [root] [gcode:respond_info:363] probe at 130.000,250.000 is z=-0.256500 z_compensation=0.028000
+[INFO] 2026-12-24 09:19:54,049 [root] [gcode:respond_info:363] probe at 130.000,250.000 is z=-0.228500
+[INFO] 2026-12-24 09:19:54,051 [root] [gcode:<lambda>:177] probe_z is -0.228500, can_brk is True
+[INFO] 2026-12-24 09:19:54,994 [root] [gcode:<lambda>:177] pos_x = 130.000000 ,pos_y = 250.000000, min_idx: 0 bst_z(bst_z): -0.2285000000006954
+[INFO] 2026-12-24 09:19:56,707 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:19:56,708 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=-0.157 bst_pose=-0.138 bst_zoft=0.019 POS=[190.00,250.00,-0.1578]
+[INFO] 2026-12-24 09:19:56,709 [root] [gcode:respond_info:363] probe at 190.000,250.000 is z=-0.157750 z_compensation=0.019000
+[INFO] 2026-12-24 09:19:56,712 [root] [gcode:respond_info:363] probe at 190.000,250.000 is z=-0.138750
+[INFO] 2026-12-24 09:19:56,714 [root] [gcode:<lambda>:177] probe_z is -0.138750, can_brk is True
+[INFO] 2026-12-24 09:19:57,675 [root] [gcode:<lambda>:177] pos_x = 190.000000 ,pos_y = 250.000000, min_idx: 0 bst_z(bst_z): -0.13875000000075946
+[INFO] 2026-12-24 09:19:59,330 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:19:59,331 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=0.182 bst_pose=0.201 bst_zoft=0.019 POS=[250.00,250.00,0.1810]
+[INFO] 2026-12-24 09:19:59,333 [root] [gcode:respond_info:363] probe at 250.000,250.000 is z=0.181000 z_compensation=0.019000
+[INFO] 2026-12-24 09:19:59,335 [root] [gcode:respond_info:363] probe at 250.000,250.000 is z=0.200000
+[INFO] 2026-12-24 09:19:59,337 [root] [gcode:<lambda>:177] probe_z is 0.200000, can_brk is True
+[INFO] 2026-12-24 09:20:00,211 [root] [gcode:<lambda>:177] pos_x = 250.000000 ,pos_y = 250.000000, min_idx: 0 bst_z(bst_z): 0.19999999999917895
+[INFO] 2026-12-24 09:20:01,842 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=57 pres_bst_time=-0.005
+[INFO] 2026-12-24 09:20:01,843 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=50 step_bst_time=-0.005 tri_pose=0.236 bst_pose=0.260 bst_zoft=0.024 POS=[250.00,190.00,0.2360]
+[INFO] 2026-12-24 09:20:01,844 [root] [gcode:respond_info:363] probe at 250.000,190.000 is z=0.236000 z_compensation=0.024000
+[INFO] 2026-12-24 09:20:01,845 [root] [gcode:respond_info:363] probe at 250.000,190.000 is z=0.260000
+[INFO] 2026-12-24 09:20:01,848 [root] [gcode:<lambda>:177] probe_z is 0.260000, can_brk is True
+[INFO] 2026-12-24 09:20:02,718 [root] [gcode:<lambda>:177] pos_x = 250.000000 ,pos_y = 190.000000, min_idx: 0 bst_z(bst_z): 0.25999999999911916
+[INFO] 2026-12-24 09:20:04,352 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:20:04,353 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=0.223 bst_pose=0.243 bst_zoft=0.020 POS=[250.00,130.00,0.2235]
+[INFO] 2026-12-24 09:20:04,355 [root] [gcode:respond_info:363] probe at 250.000,130.000 is z=0.223500 z_compensation=0.020000
+[INFO] 2026-12-24 09:20:04,359 [root] [gcode:respond_info:363] probe at 250.000,130.000 is z=0.243500
+[INFO] 2026-12-24 09:20:04,360 [root] [gcode:<lambda>:177] probe_z is 0.243500, can_brk is True
+[INFO] 2026-12-24 09:20:05,222 [root] [gcode:<lambda>:177] pos_x = 250.000000 ,pos_y = 130.000000, min_idx: 0 bst_z(bst_z): 0.24349999999906033
+[INFO] 2026-12-24 09:20:06,843 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:20:06,844 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=54 step_bst_time=-0.003 tri_pose=0.276 bst_pose=0.292 bst_zoft=0.016 POS=[250.00,70.00,0.2760]
+[INFO] 2026-12-24 09:20:06,845 [root] [gcode:respond_info:363] probe at 250.000,70.000 is z=0.276000 z_compensation=0.016000
+[INFO] 2026-12-24 09:20:06,849 [root] [gcode:respond_info:363] probe at 250.000,70.000 is z=0.292000
+[INFO] 2026-12-24 09:20:06,850 [root] [gcode:<lambda>:177] probe_z is 0.292000, can_brk is True
+[INFO] 2026-12-24 09:20:07,703 [root] [gcode:<lambda>:177] pos_x = 250.000000 ,pos_y = 70.000000, min_idx: 0 bst_z(bst_z): 0.29199999999900145
+[INFO] 2026-12-24 09:20:09,322 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:20:09,323 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=0.316 bst_pose=0.336 bst_zoft=0.020 POS=[250.00,10.00,0.3160]
+[INFO] 2026-12-24 09:20:09,324 [root] [gcode:respond_info:363] probe at 250.000,10.000 is z=0.316000 z_compensation=0.020000
+[INFO] 2026-12-24 09:20:09,327 [root] [gcode:respond_info:363] probe at 250.000,10.000 is z=0.336000
+[INFO] 2026-12-24 09:20:09,330 [root] [gcode:<lambda>:177] probe_z is 0.336000, can_brk is True
+[INFO] 2026-12-24 09:20:10,161 [root] [gcode:<lambda>:177] pos_x = 250.000000 ,pos_y = 10.000000, min_idx: 0 bst_z(bst_z): 0.3359999999989438
+[INFO] 2026-12-24 09:20:11,823 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:20:11,824 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=0.073 bst_pose=0.092 bst_zoft=0.019 POS=[190.00,10.00,0.0722]
+[INFO] 2026-12-24 09:20:11,825 [root] [gcode:respond_info:363] probe at 190.000,10.000 is z=0.073500 z_compensation=0.019000
+[INFO] 2026-12-24 09:20:11,828 [root] [gcode:respond_info:363] probe at 190.000,10.000 is z=0.092500
+[INFO] 2026-12-24 09:20:11,830 [root] [gcode:<lambda>:177] probe_z is 0.092500, can_brk is True
+[INFO] 2026-12-24 09:20:12,726 [root] [gcode:<lambda>:177] pos_x = 190.000000 ,pos_y = 10.000000, min_idx: 0 bst_z(bst_z): 0.09249999999888679
+[INFO] 2026-12-24 09:20:14,414 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:20:14,415 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=-0.014 bst_pose=0.006 bst_zoft=0.020 POS=[130.00,10.00,-0.0153]
+[INFO] 2026-12-24 09:20:14,416 [root] [gcode:respond_info:363] probe at 130.000,10.000 is z=-0.014000 z_compensation=0.020000
+[INFO] 2026-12-24 09:20:14,419 [root] [gcode:respond_info:363] probe at 130.000,10.000 is z=0.006000
+[INFO] 2026-12-24 09:20:14,423 [root] [gcode:<lambda>:177] probe_z is 0.006000, can_brk is True
+[INFO] 2026-12-24 09:20:15,335 [root] [gcode:<lambda>:177] pos_x = 130.000000 ,pos_y = 10.000000, min_idx: 0 bst_z(bst_z): 0.005999999998825594
+[INFO] 2026-12-24 09:20:17,009 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
+[INFO] 2026-12-24 09:20:17,010 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=55 step_bst_time=-0.003 tri_pose=0.041 bst_pose=0.056 bst_zoft=0.015 POS=[70.00,10.00,0.0397]
+[INFO] 2026-12-24 09:20:17,011 [root] [gcode:respond_info:363] probe at 70.000,10.000 is z=0.039750 z_compensation=0.015000
+[INFO] 2026-12-24 09:20:17,021 [root] [gcode:respond_info:363] probe at 70.000,10.000 is z=0.054750
+[INFO] 2026-12-24 09:20:17,023 [root] [gcode:<lambda>:177] probe_z is 0.054750, can_brk is True
+[INFO] 2026-12-24 09:20:17,905 [root] [gcode:<lambda>:177] pos_x = 70.000000 ,pos_y = 10.000000, min_idx: 0 bst_z(bst_z): 0.05474999999876427
+[INFO] 2026-12-24 09:20:19,547 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=56 pres_bst_time=-0.005
+[INFO] 2026-12-24 09:20:19,548 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=49 step_bst_time=-0.005 tri_pose=0.212 bst_pose=0.238 bst_zoft=0.026 POS=[10.00,10.00,0.2122]
+[INFO] 2026-12-24 09:20:19,549 [root] [gcode:respond_info:363] probe at 10.000,10.000 is z=0.212250 z_compensation=0.026000
+[INFO] 2026-12-24 09:20:19,552 [root] [gcode:respond_info:363] probe at 10.000,10.000 is z=0.238250
+[INFO] 2026-12-24 09:20:19,556 [root] [gcode:<lambda>:177] probe_z is 0.238250, can_brk is True
+[INFO] 2026-12-24 09:20:20,427 [root] [gcode:<lambda>:177] pos_x = 10.000000 ,pos_y = 10.000000, min_idx: 0 bst_z(bst_z): 0.23824999999870286
+[INFO] 2026-12-24 09:20:22,066 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=57 pres_bst_time=-0.005
+[INFO] 2026-12-24 09:20:22,068 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=51 step_bst_time=-0.005 tri_pose=0.273 bst_pose=0.297 bst_zoft=0.024 POS=[10.00,70.00,0.2735]
+[INFO] 2026-12-24 09:20:22,069 [root] [gcode:respond_info:363] probe at 10.000,70.000 is z=0.273500 z_compensation=0.024000
+[INFO] 2026-12-24 09:20:22,073 [root] [gcode:respond_info:363] probe at 10.000,70.000 is z=0.297500
+[INFO] 2026-12-24 09:20:22,078 [root] [gcode:<lambda>:177] probe_z is 0.297500, can_brk is True
+[INFO] 2026-12-24 09:20:22,925 [root] [gcode:<lambda>:177] pos_x = 10.000000 ,pos_y = 70.000000, min_idx: 0 bst_z(bst_z): 0.29749999999864357
+[INFO] 2026-12-24 09:20:24,575 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:20:24,576 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=0.192 bst_pose=0.211 bst_zoft=0.019 POS=[10.00,130.00,0.1910]
+[INFO] 2026-12-24 09:20:24,577 [root] [gcode:respond_info:363] probe at 10.000,130.000 is z=0.191000 z_compensation=0.019000
+[INFO] 2026-12-24 09:20:24,580 [root] [gcode:respond_info:363] probe at 10.000,130.000 is z=0.210000
+[INFO] 2026-12-24 09:20:24,583 [root] [gcode:<lambda>:177] probe_z is 0.210000, can_brk is True
+[INFO] 2026-12-24 09:20:25,448 [root] [gcode:<lambda>:177] pos_x = 10.000000 ,pos_y = 130.000000, min_idx: 0 bst_z(bst_z): 0.20999999999858585
+[INFO] 2026-12-24 09:20:27,097 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=58 pres_bst_time=-0.004
+[INFO] 2026-12-24 09:20:27,098 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=53 step_bst_time=-0.004 tri_pose=0.173 bst_pose=0.192 bst_zoft=0.019 POS=[10.00,190.00,0.1735]
+[INFO] 2026-12-24 09:20:27,099 [root] [gcode:respond_info:363] probe at 10.000,190.000 is z=0.173500 z_compensation=0.019000
+[INFO] 2026-12-24 09:20:27,102 [root] [gcode:respond_info:363] probe at 10.000,190.000 is z=0.192500
+[INFO] 2026-12-24 09:20:27,104 [root] [gcode:<lambda>:177] probe_z is 0.192500, can_brk is True
+[INFO] 2026-12-24 09:20:27,981 [root] [gcode:<lambda>:177] pos_x = 10.000000 ,pos_y = 190.000000, min_idx: 0 bst_z(bst_z): 0.1924999999985263
+[INFO] 2026-12-24 09:20:29,686 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=56 pres_bst_time=-0.005
+[INFO] 2026-12-24 09:20:29,687 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=49 step_bst_time=-0.005 tri_pose=-0.068 bst_pose=-0.042 bst_zoft=0.026 POS=[10.00,250.00,-0.0690]
+[INFO] 2026-12-24 09:20:29,689 [root] [gcode:respond_info:363] probe at 10.000,250.000 is z=-0.067750 z_compensation=0.026000
+[INFO] 2026-12-24 09:20:29,691 [root] [gcode:respond_info:363] probe at 10.000,250.000 is z=-0.041750
+[INFO] 2026-12-24 09:20:29,693 [root] [gcode:<lambda>:177] probe_z is -0.041750, can_brk is True
+[INFO] 2026-12-24 09:20:30,620 [root] [gcode:<lambda>:177] pos_x = 10.000000 ,pos_y = 250.000000, min_idx: 0 bst_z(bst_z): -0.04175000000153364
+[INFO] 2026-12-24 09:20:30,639 [root] [gcode:respond_info:363] Mesh Bed Leveling Complete
+[INFO] 2026-12-24 09:20:30,651 [root] [configfile:set:358] save_config: set [bed_mesh default] version = 1
+[INFO] 2026-12-24 09:20:30,652 [root] [configfile:set:358] save_config: set [bed_mesh default] points =
+  0.238000, 0.055000, 0.006000, 0.092000, 0.336000
+  0.297000, 0.093000, 0.024000, 0.091000, 0.292000
+  0.210000, 0.046000, -0.015000, 0.085000, 0.243000
+  0.192000, -0.050000, -0.118000, -0.016000, 0.260000
+  -0.042000, -0.193000, -0.229000, -0.139000, 0.200000
+[INFO] 2026-12-24 09:20:30,653 [root] [configfile:set:358] save_config: set [bed_mesh default] x_count = 5
+[INFO] 2026-12-24 09:20:30,655 [root] [configfile:set:358] save_config: set [bed_mesh default] y_count = 5
+[INFO] 2026-12-24 09:20:30,656 [root] [configfile:set:358] save_config: set [bed_mesh default] mesh_x_pps = 2
+[INFO] 2026-12-24 09:20:30,657 [root] [configfile:set:358] save_config: set [bed_mesh default] mesh_y_pps = 2
+[INFO] 2026-12-24 09:20:30,661 [root] [configfile:set:358] save_config: set [bed_mesh default] algo = bicubic
+[INFO] 2026-12-24 09:20:30,662 [root] [configfile:set:358] save_config: set [bed_mesh default] tension = 0.2
+[INFO] 2026-12-24 09:20:30,664 [root] [configfile:set:358] save_config: set [bed_mesh default] min_x = 10.0
+[INFO] 2026-12-24 09:20:30,669 [root] [configfile:set:358] save_config: set [bed_mesh default] max_x = 250.0
+[INFO] 2026-12-24 09:20:30,671 [root] [configfile:set:358] save_config: set [bed_mesh default] min_y = 10.0
+[INFO] 2026-12-24 09:20:30,673 [root] [configfile:set:358] save_config: set [bed_mesh default] max_y = 250.0
+[INFO] 2026-12-24 09:20:30,676 [root] [gcode:respond_info:363] Bed Mesh state has been saved to profile [default]
+for the current session.  The SAVE_CONFIG command will
+update the printer config file and restart the printer.
+[INFO] 2026-12-24 09:20:30,990 [root] [configfile:set:358] save_config: set [bed_mesh default] version = 1
+[INFO] 2026-12-24 09:20:30,991 [root] [configfile:set:358] save_config: set [bed_mesh default] points =
+  0.238000, 0.055000, 0.006000, 0.092000, 0.336000
+  0.297000, 0.093000, 0.024000, 0.091000, 0.292000
+  0.210000, 0.046000, -0.015000, 0.085000, 0.243000
+  0.192000, -0.050000, -0.118000, -0.016000, 0.260000
+  -0.042000, -0.193000, -0.229000, -0.139000, 0.200000
+[INFO] 2026-12-24 09:20:30,992 [root] [configfile:set:358] save_config: set [bed_mesh default] x_count = 5
+[INFO] 2026-12-24 09:20:30,993 [root] [configfile:set:358] save_config: set [bed_mesh default] y_count = 5
+[INFO] 2026-12-24 09:20:30,994 [root] [configfile:set:358] save_config: set [bed_mesh default] mesh_x_pps = 2
+[INFO] 2026-12-24 09:20:30,995 [root] [configfile:set:358] save_config: set [bed_mesh default] mesh_y_pps = 2
+[INFO] 2026-12-24 09:20:30,997 [root] [configfile:set:358] save_config: set [bed_mesh default] algo = bicubic
+[INFO] 2026-12-24 09:20:30,997 [root] [configfile:set:358] save_config: set [bed_mesh default] tension = 0.2
+[INFO] 2026-12-24 09:20:30,998 [root] [configfile:set:358] save_config: set [bed_mesh default] min_x = 10.0
+[INFO] 2026-12-24 09:20:30,999 [root] [configfile:set:358] save_config: set [bed_mesh default] max_x = 250.0
+[INFO] 2026-12-24 09:20:31,000 [root] [configfile:set:358] save_config: set [bed_mesh default] min_y = 10.0
+[INFO] 2026-12-24 09:20:31,000 [root] [configfile:set:358] save_config: set [bed_mesh default] max_y = 250.0
+[INFO] 2026-12-24 09:20:31,003 [root] [gcode:respond_info:363] Bed Mesh state has been saved to profile [default]
+for the current session.  The SAVE_CONFIG command will
+update the printer config file and restart the printer.
+[INFO] 2026-12-24 09:20:31,007 [root] [gcode:<lambda>:177] Entire Levelling is over !!!
+[INFO] 2026-12-24 09:20:31,008 [root] [gcode:<lambda>:177] [GCODE] SET_VELOCITY_LIMIT ACCEL=10000.000 ACCEL_TO_DECEL=8000.000 VELOCITY=300.000 SQUARE_CORNER_VELOCITY=10.000000
+[INFO] 2026-12-24 09:20:31,026 [root] [gcode:<lambda>:177] [BED_MESH_VALS]
+Last Probed_matrix:
+	+0.24	+0.07	+0.03	+0.09	+0.34
+	+0.29	+0.10	+0.02	+0.10	+0.28
+	+0.22	+0.05	-0.01	+0.08	+0.23
+	+0.20	-0.05	-0.11	-0.01	+0.25
+	-0.03	-0.18	-0.23	-0.13	+0.21
+
+Now Probed_matrix:
+	+0.24	+0.06	+0.01	+0.09	+0.34
+	+0.30	+0.09	+0.02	+0.09	+0.29
+	+0.21	+0.05	-0.01	+0.09	+0.24
+	+0.19	-0.05	-0.12	-0.02	+0.26
+	-0.04	-0.19	-0.23	-0.14	+0.20
+
+Now - Last :
+	-0.01	-0.01	-0.02	+0.00	-0.00
+	+0.00	-0.01	+0.00	-0.01	+0.01
+	-0.01	-0.00	-0.00	+0.00	+0.01
+	-0.01	-0.00	-0.01	-0.01	+0.01
+	-0.01	-0.01	+0.01	-0.01	-0.01
+
+
+[INFO] 2026-12-24 09:20:31,027 [root] [gcode:<lambda>:177] [G29_TIME] Execution time: 67.080 seconds, Time spent at each point: 2.6
+[INFO] 2026-12-24 09:20:31,028 [root] [gcode:respond_info:363] [G29_TIME]Execution time: 67.080 seconds, Time spent at each point: 2.6

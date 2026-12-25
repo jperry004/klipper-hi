@@ -1,0 +1,39 @@
+# Hi 2, 2026-12-25: X motor tracking fault (key789) in the middle of a print
+
+[INFO] 2026-12-25 11:39:58,301 [root] [gcode:respond_info:363] motor_x 81 check_protection_code
+[INFO] 2026-12-25 11:39:58,321 [root] [buttons:handle_button:82] data_send:b'\x81\x04\x00\x0c\x0b' recv_result:b'\xf7\x81\x0b\x02\x0c\x00\x01\x00\x00\x00\x00\x00\x00\xf4'
+[INFO] 2026-12-25 11:39:58,543 [root] [buttons:handle_button:82] data_send:b'\x81\x04\x00\x0c\x0b' recv_result:b'\xf7\x81\x0b\x02\x0c\x00\x01\x00\x00\x00\x00\x00\x00\xf4'
+[INFO] 2026-12-25 11:39:58,544 [root] [buttons:handle_button:82] result_0: b'\xf7\x81\x0b\x02\x0c\x00\x01\x00\x00\x00\x00\x00\x00\xf4', result: b'\xf7\x81\x0b\x02\x0c\x00\x01\x00\x00\x00\x00\x00\x00\xf4'
+[ERROR] 2026-12-25 11:39:58,545 [root] [gcode:_respond_error:376] {"code":"key789", "msg":"error_code 位置跟踪误差过大", "values":["x"]}
+[INFO] 2026-12-25 11:39:58,547 [root] [buttons:handle_button:82] motor_control disable start
+[INFO] 2026-12-25 11:39:58,608 [root] [buttons:handle_button:82] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-25 11:39:58,609 [root] [buttons:handle_button:82] data_send:b'\x81\x04\x00\x05\x01' recv_result:None
+[INFO] 2026-12-25 11:39:58,832 [root] [buttons:handle_button:82] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-25 11:39:58,833 [root] [buttons:handle_button:82] data_send:b'\x82\x04\x00\x05\x01' recv_result:None
+[INFO] 2026-12-25 11:39:58,834 [root] [buttons:handle_button:82] motor_control disable end
+[INFO] 2026-12-25 11:39:59,037 [root] [gcode:respond_info:363] force stop,set !PA11 value=0
+[INFO] 2026-12-25 11:39:59,039 [root] [gcode:respond_info:363] check_protection_code start CANCEL_PRINT
+[ERROR] 2026-12-25 11:39:59,326 [root] [gcode:_process_commands:269] {"code":"key60", "ms g":"Internal error on command:G1", "values": ["G1"]}
+Traceback (most recent call last):
+  File "/usr/share/klipper/klippy/gcode.py", line 246, in _process_commands
+    handler(gcmd)
+  File "/usr/share/klipper/klippy/extras/gcode_move.py", line 169, in cmd_G1
+    self.move_with_transform(self.last_position, self.speed)
+  File "/usr/share/klipper/klippy/extras/bed_mesh.py", line 244, in move
+    self.toolhead.move(split_move, speed)
+  File "/usr/share/klipper/klippy/toolhead.py", line 614, in move
+    self.move_queue.add_move(move)
+  File "/usr/share/klipper/klippy/toolhead.py", line 199, in add_move
+    self.flush(lazy=True)
+  File "/usr/share/klipper/klippy/toolhead.py", line 188, in flush
+    self.toolhead._process_moves(queue[:flush_count])
+  File "/usr/share/klipper/klippy/toolhead.py", line 387, in _process_moves
+    self._update_move_time(next_move_time)
+  File "/usr/share/klipper/klippy/toolhead.py", line 340, in _update_move_time
+    sg(sg_flush_time)
+  File "/usr/share/klipper/klippy/stepper.py", line 236, in generate_steps
+    raise error("Internal error in stepcompress")
+stepper.error: Internal error in stepcompress
+[INFO] 2026-12-25 11:39:59,349 [root] [klippy:invoke_shutdown:300] +++++++++++++++invoke_shutdown
+[ERROR] 2026-12-25 11:39:59,350 [root] [klippy:invoke_shutdown:301] Transition to shutdown state: {"code":"key60", "ms g":"Internal error on command:G1", "values": ["G1"]}
+[INFO] 2026-12-25 11:39:59,365 [root] [serialhdl:handle_output:312] mcu 'rpi': #output: allocMax=4096 usedMax=0

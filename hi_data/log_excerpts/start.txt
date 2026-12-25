@@ -1,0 +1,173 @@
+# Hi 2, 2026-12-25: normal Klipper start, incl. motor wake-up
+
+[INFO] 2026-12-25 08:24:08,411 [root] [klippy:run:266] Start printer at Fri Dec 25 08:24:08 2026 (1798161848.4 59130.1)
+[config dump left out, see ../config]
+[INFO] 2026-12-25 08:24:14,522 [root] [serial_485:load_config_prefix:3] serial_485: self.name: serial485
+[ERROR] 2026-12-25 08:24:15,594 [root] [__init__:logging_callback:329] b'Hello, C!\n'
+[INFO] 2026-12-25 08:24:15,595 [root] [resonance_tester:__init__:259] b'Hello, C!'
+[INFO] 2026-12-25 08:24:15,741 [root] [extruder:__init__:213] Extruder max_extrude_ratio=33.260135
+[INFO] 2026-12-25 08:24:15,827 [root] [serialhdl:connect_uart:188] mcu 'mcu': Starting serial connect
+[WARNING] 2026-12-25 08:24:16,630 [root] [serialhdl:handle_default:315] mcu 'mcu': got {'count': 167, 'sum': 213567, 'sumsq': 1388143, '#name': 'stats', '#sent_time': 59138.32546215667, '#receive_time': 59138.32761547611}
+[WARNING] 2026-12-25 08:24:16,724 [root] [serialhdl:handle_default:315] mcu 'mcu': got {'oid': 21, 'next_clock': 2955265408, 'value': 13504, '#name': 'analog_in_state', '#sent_time': 59138.38258774066, '#receive_time': 59138.42129844834}
+[WARNING] 2026-12-25 08:24:16,734 [root] [serialhdl:handle_default:315] mcu 'mcu': got {'oid': 22, 'next_clock': 2956465408, 'value': 30341, '#name': 'analog_in_state', '#sent_time': 59138.38258774066, '#receive_time': 59138.431363115335}
+[INFO] 2026-12-25 08:24:16,960 [root] [mcu:_mcu_identify:895] Loaded MCU 'mcu' 117 commands (cf1eac2d-dirty-20250210_192534-ubuntu / gcc: (15:9-2019-q4-0ubuntu1) 9.2.1 20191025 (release) [ARM/arm-9-branch revision 277599] binutils: (2.34-4ubuntu1+13ubuntu1) 2.34)
+MCU 'mcu' config: ADC_MAX=4095 CLOCK_FREQ=120000000 MCU=gd32f303xe RECEIVE_WINDOW=192 RESERVE_PINS_serial=PA2,PA3 SERIAL_BAUD=230400 STATS_SUMSQ_BASE=256 STEPPER_BOTH_EDGE=1 build_machine_uid=<removed>
+[INFO] 2026-12-25 08:24:16,962 [root] [serialhdl:connect_uart:188] mcu 'nozzle_mcu': Starting serial connect
+[WARNING] 2026-12-25 08:24:17,024 [root] [serialhdl:handle_default:315] mcu 'mcu': got {'oid': 21, 'next_clock': 2991265408, 'value': 13495, '#name': 'analog_in_state', '#sent_time': 59138.66454361567, '#receive_time': 59138.721241282336}
+[INFO] 2026-12-25 08:24:17,972 [root] [mcu:_mcu_identify:895] Loaded MCU 'nozzle_mcu' 113 commands (23f337b2 / gcc: (15:9-2019-q4-0ubuntu1) 9.2.1 20191025 (release) [ARM/arm-9-branch revision 277599] binutils: (2.34-4ubuntu1+13ubuntu1) 2.34)
+MCU 'nozzle_mcu' config: ADC_MAX=4095 CLOCK_FREQ=120000000 MCU=gd32f303xb RECEIVE_WINDOW=192 RESERVE_PINS_serial=PA2,PA3 SERIAL_BAUD=230400 STATS_SUMSQ_BASE=256 STEPPER_BOTH_EDGE=1 build_machine_uid=<removed>
+[INFO] 2026-12-25 08:24:17,973 [root] [serialhdl:connect_uart:188] mcu 'bed_mcu': Starting serial connect
+[INFO] 2026-12-25 08:24:19,010 [root] [mcu:_mcu_identify:895] Loaded MCU 'bed_mcu' 94 commands (54872883-dirty-20240605_163644-longer-virtual-machine / gcc: (15:9-2019-q4-0ubuntu1) 9.2.1 20191025 (release) [ARM/arm-9-branch revision 277599] binutils: (2.34-4ubuntu1+13ubuntu1) 2.34)
+MCU 'bed_mcu' config: ADC_MAX=4095 CLOCK_FREQ=72000000 MCU=gd32e230x8 RECEIVE_WINDOW=192 RESERVE_PINS_serial=PA9,PA10 SERIAL_BAUD=230400 STATS_SUMSQ_BASE=256 STEPPER_BOTH_EDGE=1 build_machine_uid=<removed>
+[INFO] 2026-12-25 08:24:19,012 [root] [serialhdl:connect_pipe:171] mcu 'rpi': Starting connect
+[INFO] 2026-12-25 08:24:19,801 [root] [mcu:_mcu_identify:895] Loaded MCU 'rpi' 104 commands (43221f50-dirty-20240224_174812-ubuntu1804 / gcc: (OpenWrt/CodeSourcery GCC 8.3.0 2021.08) 8.3.0 binutils: (GNU Binutils) 2.28)
+MCU 'rpi' config: ADC_MAX=4095 CLOCK_FREQ=50000000 MCU=linux PCA9685_MAX=4096 PWM_MAX=32768 STATS_SUMSQ_BASE=256 build_machine_uid=<removed>
+[INFO] 2026-12-25 08:24:19,802 [root] [temperature_mcu:_mcu_identify:86] mcu_temperature 'mcu' nominal base=378.658537 slope=-804.878049
+[INFO] 2026-12-25 08:24:19,818 [root] [z_align:_build_config:67] config_z_align oid=5
+[INFO] 2026-12-25 08:24:19,819 [root] [z_align:_build_config:69] config_z_align oid=5
+[INFO] 2026-12-25 08:24:19,820 [root] [z_align:_build_config:71] config_z_align oid=5
+[INFO] 2026-12-25 08:24:19,820 [root] [z_align:_build_config:81] config_z_align_up oid=6
+[INFO] 2026-12-25 08:24:19,821 [root] [z_align:_build_config:83] config_z_align_up oid=6
+[INFO] 2026-12-25 08:24:19,822 [root] [z_align:_build_config:85] config_z_align_up oid=6
+[INFO] 2026-12-25 08:24:19,852 [root] [mcu:_connect:868] Configured MCU 'mcu' (3381 moves)
+[INFO] 2026-12-25 08:24:19,872 [root] [mcu:_connect:868] Configured MCU 'nozzle_mcu' (1383 moves)
+[INFO] 2026-12-25 08:24:19,881 [root] [mcu:_connect:868] Configured MCU 'bed_mcu' (1582 moves)
+[INFO] 2026-12-25 08:24:19,891 [root] [mcu:_send_config:793] Sending MCU 'rpi' printer configuration...
+[INFO] 2026-12-25 08:24:19,901 [root] [serialhdl:handle_output:312] mcu 'rpi': #output: allocMax=4096 usedMax=0
+[INFO] 2026-12-25 08:24:19,903 [root] [mcu:_connect:868] Configured MCU 'rpi' (4086 moves)
+[INFO] 2026-12-25 08:24:19,905 [root] [klippy:_connect:199] Serial_485:  Starting serial connect
+[INFO] 2026-12-25 08:24:20,093 [root] [cck_zguard:_connect:163] CCK zguard: nozzle wipe temps clear 170->190, pad touches 175->190
+[INFO] 2026-12-25 08:24:20,094 [root] [verify_heater:handle_connect:40] Starting heater checks for extruder
+[INFO] 2026-12-25 08:24:20,097 [root] [verify_heater:handle_connect:40] Starting heater checks for heater_bed
+[INFO] 2026-12-25 08:24:20,100 [root] [tmc:_handle_connect:446] Enabling TMC virtual enable for 'stepper_z'
+[INFO] 2026-12-25 08:24:20,212 [root] [tmc:_handle_connect:446] Enabling TMC virtual enable for 'stepper_z1'
+[INFO] 2026-12-25 08:24:20,500 [root] [klippy:_connect:258] [box] do not define 'output_pin fan2'
+[WARNING] 2026-12-25 08:24:20,502 [root] [klippy:_connect:258] !! {"code":"key855", "msg":"cut position error", "values": [279.60]}
+[INFO] 2026-12-25 08:24:20,510 [root] [cck_zguard:_ready:186] CCK zguard 1.5 ready: soak 300s, soft retry on, home temp 150C, wipe 190/190C, z_max ref 294.575 (n=15), log /mnt/UDISK//printer_data/logs/cck_zguard.jsonl
+[INFO] 2026-12-25 08:24:20,533 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
+[INFO] 2026-12-25 08:24:20,823 [root] [gcode:respond_info:363] initial set_pin_io done
+[INFO] 2026-12-25 08:24:21,550 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-25 08:24:21,616 [root] [klippy:_connect:258] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-25 08:24:21,617 [root] [klippy:_connect:258] data_send:b'\xff\x04\x00\x0e\x01' recv_result:None
+[INFO] 2026-12-25 08:24:21,618 [root] [gcode:respond_info:363] broadcast retries:1
+[INFO] 2026-12-25 08:24:21,786 [root] [klippy:_connect:258] data_send:b'\x81\x04\x00\x0e\x02' recv_result:b'\xf7\x81\x04\x00\x0e\x81\x00'
+[INFO] 2026-12-25 08:24:21,786 [root] [klippy:_connect:258] get motor addr:b'\x81'
+[INFO] 2026-12-25 08:24:21,787 [root] [klippy:_connect:258] num:1 read485_addr success
+[INFO] 2026-12-25 08:24:21,860 [root] [klippy:_connect:258] data_send:b'\x82\x04\x00\x0e\x02' recv_result:b'\xf7\x82\x04\x00\x0e\x82\t'
+[INFO] 2026-12-25 08:24:21,861 [root] [klippy:_connect:258] get motor addr:b'\x82'
+[INFO] 2026-12-25 08:24:21,862 [root] [klippy:_connect:258] num:2 read485_addr success
+[INFO] 2026-12-25 08:24:21,863 [root] [gcode:respond_info:363] All motors are normal
+[INFO] 2026-12-25 08:24:21,879 [root] [gcode:<lambda>:177] data_send:b'\x81\x04\x00\x0c\x0b' recv_result:b'\xf7\x81\x0b\x00\x0c\x00\x00\x00\x00\x00\x00\x00\x00\xfb'
+[INFO] 2026-12-25 08:24:21,905 [root] [gcode:<lambda>:177] data_send:b'\x82\x04\x00\x0c\x0b' recv_result:b'\xf7\x82\x0b\x00\x0c\x00\x00\x00\x00\x00\x00\x00\x00\xfb'
+[INFO] 2026-12-25 08:24:21,970 [root] [gcode:<lambda>:177] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-25 08:24:21,971 [root] [gcode:<lambda>:177] data_send:b'\x81\x04\x00\x0c\x05' recv_result:None
+[INFO] 2026-12-25 08:24:22,089 [root] [gcode:<lambda>:177] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-25 08:24:22,090 [root] [gcode:<lambda>:177] data_send:b'\x82\x04\x00\x0c\x05' recv_result:None
+[WARNING] 2026-12-25 08:24:22,184 [root] [gcode:<lambda>:177] vender get failed
+[INFO] 2026-12-25 08:24:22,185 [root] [gcode:<lambda>:177] vender: -1, color_value: 09EA7AE, material_type: 000003
+[INFO] 2026-12-25 08:24:22,506 [root] [gcode:respond_info:363] STARTUP_READ_FILAMENT_RACK_RFID
+[INFO] 2026-12-25 08:24:22,540 [root] [reactor:invoke:53] get preloading_poweron, False
+[INFO] 2026-12-25 08:24:22,662 [root] [gcode:respond_info:363] restore set_pin_io done
+[INFO] 2026-12-25 08:24:22,694 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\x0c' recv_result:b'\xf7\x81\x05\x00\x06\x02\x00\xba'
+[INFO] 2026-12-25 08:24:22,714 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\r' recv_result:b'\xf7\x81\x07\x00\x06333?\xec'
+[INFO] 2026-12-25 08:24:22,735 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\x0e' recv_result:b'\xf7\x81\x07\x00\x06\x8f\xc2u<\xb7'
+[INFO] 2026-12-25 08:24:22,755 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\x14' recv_result:b'\xf7\x81\x07\x00\x06\x9a\x99\x19>Q'
+[INFO] 2026-12-25 08:24:22,775 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\x15' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x80?S'
+[INFO] 2026-12-25 08:24:22,795 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\x17' recv_result:b'\xf7\x81\x07\x00\x06\x9a\x99\x19>Q'
+[INFO] 2026-12-25 08:24:22,829 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02)' recv_result:b'\xf7\x81\x07\x00\x06\x9a\x99\x19?V'
+[INFO] 2026-12-25 08:24:22,850 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02*' recv_result:b'\xf7\x81\x07\x00\x06o\x12\x83:\x84'
+[INFO] 2026-12-25 08:24:22,870 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02+' recv_result:b'\xf7\x81\x07\x00\x06\x89\x9b\xd0=\x83'
+[INFO] 2026-12-25 08:24:22,908 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02B' recv_result:b'\xf7\x81\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:22,927 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02C' recv_result:b'\xf7\x81\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:22,947 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02F' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\xc8B\xd4'
+[INFO] 2026-12-25 08:24:22,979 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02V' recv_result:b'\xf7\x81\x07\x00\x06{\x14\xae=\x94'
+[INFO] 2026-12-25 08:24:23,005 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02W' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00HBb'
+[INFO] 2026-12-25 08:24:23,027 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02Y' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x00?\xe5'
+[INFO] 2026-12-25 08:24:23,050 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02^' recv_result:b'\xf7\x81\x05\x00\x06\x00\x00\x90'
+[INFO] 2026-12-25 08:24:23,073 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02_' recv_result:b'\xf7\x81\x07\x00\x06333?\xec'
+[INFO] 2026-12-25 08:24:23,097 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02a' recv_result:b'\xf7\x81\x07\x00\x06\xcd\xcc\xcc=\xd9'
+[INFO] 2026-12-25 08:24:23,119 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02f' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x00@\x9f'
+[INFO] 2026-12-25 08:24:23,141 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02g' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00HCe'
+[INFO] 2026-12-25 08:24:23,166 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02i' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x00?\xe5'
+[INFO] 2026-12-25 08:24:23,185 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02n' recv_result:b'\xf7\x81\x05\x00\x06\x00\x00\x90'
+[INFO] 2026-12-25 08:24:23,208 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02o' recv_result:b'\xf7\x81\x07\x00\x06\x9a\x99\x99?\xe0'
+[INFO] 2026-12-25 08:24:23,230 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02q' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x80>T'
+[INFO] 2026-12-25 08:24:23,249 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02t' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00 A6'
+[INFO] 2026-12-25 08:24:23,269 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02v' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x00\x00X'
+[INFO] 2026-12-25 08:24:23,289 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02w' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00zE\xa4'
+[INFO] 2026-12-25 08:24:23,315 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02x' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00zE\xa4'
+[INFO] 2026-12-25 08:24:23,335 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02y' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\xc8C\xd3'
+[INFO] 2026-12-25 08:24:23,359 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02z' recv_result:b'\xf7\x81\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:23,380 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02{' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\xb0@\xd0'
+[INFO] 2026-12-25 08:24:23,401 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\x7f' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\xc8B\xd4'
+[INFO] 2026-12-25 08:24:23,423 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\x80' recv_result:b'\xf7\x81\x05\x00\x06\x00\x00\x90'
+[INFO] 2026-12-25 08:24:23,448 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\x82' recv_result:b'\xf7\x81\x07\x00\x06\x00\x80\xbbEW'
+[INFO] 2026-12-25 08:24:23,514 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xad' recv_result:b'\xf7\x81\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:23,539 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xb3' recv_result:b'\xf7\x81\x07\x00\x06\x00\xc0yD\x11'
+[INFO] 2026-12-25 08:24:23,564 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xb4' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x80@)'
+[INFO] 2026-12-25 08:24:23,588 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xb5' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x80?S'
+[INFO] 2026-12-25 08:24:23,609 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xb6' recv_result:b'\xf7\x81\x07\x00\x06c\x14\x9dC\xf8'
+[INFO] 2026-12-25 08:24:23,635 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xb7' recv_result:b'\xf7\x81\x07\x00\x06\xcd\xcc\xcc=\xd9'
+[INFO] 2026-12-25 08:24:23,658 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xbb' recv_result:b'\xf7\x81\x07\x00\x06\x9a\x99\x99>\xe7'
+[INFO] 2026-12-25 08:24:23,680 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xbc' recv_result:b'\xf7\x81\x07\x00\x06\xcd\xcc\xcc=\xd9'
+[INFO] 2026-12-25 08:24:23,702 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xbd' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\xa0A\x80'
+[INFO] 2026-12-25 08:24:23,722 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xbe' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\xe6B\xac'
+[INFO] 2026-12-25 08:24:23,755 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xc8' recv_result:b'\xf7\x81\x05\x00\x06\x10\x00\xc7'
+[INFO] 2026-12-25 08:24:23,775 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xcc' recv_result:b'\xf7\x81\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:23,803 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xd9' recv_result:b'\xf7\x81\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:23,824 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xda' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x80?S'
+[INFO] 2026-12-25 08:24:23,847 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xdc' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x00?\xe5'
+[INFO] 2026-12-25 08:24:23,868 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xdd' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x00?\xe5'
+[INFO] 2026-12-25 08:24:23,887 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xde' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x80?S'
+[INFO] 2026-12-25 08:24:24,001 [root] [klippy:_connect:258] data_send:b'\x81\x05\x00\x06\x02\xdf' recv_result:b'\xf7\x81\x07\x00\x06\x00\x00\x80?S'
+[INFO] 2026-12-25 08:24:24,004 [root] [klippy:_connect:258] Updata param
+[INFO] 2026-12-25 08:24:24,020 [root] [klippy:_connect:258] data_send:b'\x81\x04\x00\x06\x03' recv_result:b'\xf7\x81\x04\x00\x06\x01!'
+[INFO] 2026-12-25 08:24:24,022 [root] [klippy:_connect:258] sys参数操作-更新:b'\x01' 成功
+[INFO] 2026-12-25 08:24:24,062 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\x0c' recv_result:b'\xf7\x82\x05\x00\x06\x02\x00\xba'
+[INFO] 2026-12-25 08:24:24,082 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\r' recv_result:b'\xf7\x82\x07\x00\x06333?\xec'
+[INFO] 2026-12-25 08:24:24,105 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\x0e' recv_result:b'\xf7\x82\x07\x00\x06\x8f\xc2u<\xb7'
+[INFO] 2026-12-25 08:24:24,127 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\x14' recv_result:b'\xf7\x82\x07\x00\x06\x9a\x99\x19>Q'
+[INFO] 2026-12-25 08:24:24,148 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\x15' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\x80?S'
+[INFO] 2026-12-25 08:24:24,186 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\x17' recv_result:b'\xf7\x82\x07\x00\x06\x9a\x99\x19>Q'
+[INFO] 2026-12-25 08:24:24,219 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02)' recv_result:b'\xf7\x82\x07\x00\x06\x14\xaeG?\x8e'
+[INFO] 2026-12-25 08:24:24,239 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02*' recv_result:b'\xf7\x82\x07\x00\x064\x80\xb7: '
+[INFO] 2026-12-25 08:24:24,273 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02+' recv_result:b'\xf7\x82\x07\x00\x06\xa5\x16\xca=\xea'
+[INFO] 2026-12-25 08:24:24,349 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02B' recv_result:b'\xf7\x82\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:24,373 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02C' recv_result:b'\xf7\x82\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:24,398 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02F' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\xc8B\xd4'
+[INFO] 2026-12-25 08:24:24,453 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02V' recv_result:b'\xf7\x82\x07\x00\x062\x1e\x85=\x17'
+[INFO] 2026-12-25 08:24:24,456 [root] [klippy:_connect:258] stepper:2 key:controller_spd_loop_pid_param_kp precision:1e-06  value:86 result_value:0.06499899923801422 is not close to configured value:0.065
+[INFO] 2026-12-25 08:24:24,457 [root] [klippy:_connect:258] send float_bytes:b'\xb8\x1e\x85='
+[INFO] 2026-12-25 08:24:24,481 [root] [klippy:_connect:258] data_send:b'\x82\t\x00\x06\x01V\xb8\x1e\x85=' recv_result:b'\xf7\x82\x07\x00\x06\xb8\x1e\x85=\xba'
+[INFO] 2026-12-25 08:24:24,482 [root] [klippy:_connect:258] sys参数操作-写入成功:b'V' value:0.06499999761581421
+[INFO] 2026-12-25 08:24:24,500 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02W' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00HBb'
+[INFO] 2026-12-25 08:24:24,521 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02Y' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\x00?\xe5'
+[INFO] 2026-12-25 08:24:24,541 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02^' recv_result:b'\xf7\x82\x05\x00\x06\x00\x00\x90'
+[INFO] 2026-12-25 08:24:24,559 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02_' recv_result:b'\xf7\x82\x07\x00\x06333?\xec'
+[INFO] 2026-12-25 08:24:24,588 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02a' recv_result:b'\xf7\x82\x07\x00\x06\xcd\xcc\xcc=\xd9'
+[INFO] 2026-12-25 08:24:24,607 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02f' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\x00@\x9f'
+[INFO] 2026-12-25 08:24:24,626 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02g' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00HCe'
+[INFO] 2026-12-25 08:24:24,647 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02i' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\x00?\xe5'
+[INFO] 2026-12-25 08:24:24,665 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02n' recv_result:b'\xf7\x82\x05\x00\x06\x00\x00\x90'
+[INFO] 2026-12-25 08:24:24,701 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02o' recv_result:b'\xf7\x82\x07\x00\x06\x9a\x99\x99?\xe0'
+[INFO] 2026-12-25 08:24:24,721 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02q' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\x80>T'
+[INFO] 2026-12-25 08:24:24,741 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02t' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00 A6'
+[INFO] 2026-12-25 08:24:24,764 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02v' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\x00\x00X'
+[INFO] 2026-12-25 08:24:24,781 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02w' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00zE\xa4'
+[INFO] 2026-12-25 08:24:24,802 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02x' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00zE\xa4'
+[INFO] 2026-12-25 08:24:24,824 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02y' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\xc8C\xd3'
+[INFO] 2026-12-25 08:24:24,844 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02z' recv_result:b'\xf7\x82\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:24,863 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02{' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\xb0@\xd0'
+[INFO] 2026-12-25 08:24:24,882 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\x7f' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\xc8B\xd4'
+[INFO] 2026-12-25 08:24:24,903 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\x80' recv_result:b'\xf7\x82\x05\x00\x06\x00\x00\x90'
+[INFO] 2026-12-25 08:24:24,929 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\x82' recv_result:b'\xf7\x82\x07\x00\x06\x00\x80\xbbEW'
+[INFO] 2026-12-25 08:24:24,997 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xad' recv_result:b'\xf7\x82\x05\x00\x06\x01\x00\x85'
+[INFO] 2026-12-25 08:24:25,080 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xb3' recv_result:b'\xf7\x82\x07\x00\x06\x00\xc0yD\x11'
+[INFO] 2026-12-25 08:24:25,100 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xb4' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\x80@)'
+[INFO] 2026-12-25 08:24:25,121 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xb5' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\x80?S'
+[INFO] 2026-12-25 08:24:25,140 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xb6' recv_result:b'\xf7\x82\x07\x00\x06c\x14\x9dC\xf8'
+[INFO] 2026-12-25 08:24:25,163 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xb7' recv_result:b'\xf7\x82\x07\x00\x06\xcd\xcc\xcc=\xd9'
+[INFO] 2026-12-25 08:24:25,185 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xbb' recv_result:b'\xf7\x82\x07\x00\x06\x9a\x99\x99>\xe7'
+[INFO] 2026-12-25 08:24:25,204 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xbc' recv_result:b'\xf7\x82\x07\x00\x06\xcd\xcc\xcc=\xd9'
+[INFO] 2026-12-25 08:24:25,223 [root] [klippy:_connect:258] data_send:b'\x82\x05\x00\x06\x02\xbd' recv_result:b'\xf7\x82\x07\x00\x06\x00\x00\xa0A\x80'
+[... rest of the motor setup left out ...]
