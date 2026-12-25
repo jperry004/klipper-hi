@@ -470,7 +470,16 @@ class FakeRemap:
             self.owner = None
 
 
-def make_probe(overrides=None):
+def make_probe(overrides=None, check_samples=False):
+    # Most tests script one touch per probe, so they turn off hi_probe's
+    # minimum sample settings; the sample check has its own tests.
+    if not check_samples:
+        saved = hi_probe.MIN_SAMPLES, hi_probe.MAX_SAMPLES_TOLERANCE
+        hi_probe.MIN_SAMPLES, hi_probe.MAX_SAMPLES_TOLERANCE = 1, 1e9
+        try:
+            return make_probe(overrides, check_samples=True)
+        finally:
+            hi_probe.MIN_SAMPLES, hi_probe.MAX_SAMPLES_TOLERANCE = saved
     printer = FakePrinter()
     toolhead = FakeToolhead()
     gcode = FakeGcode(printer)
@@ -529,6 +538,18 @@ class RegistrationTest(unittest.TestCase):
         env = make_probe()
         self.assertIn('hi_io_remap', env.printer.load_object_calls)
         self.assertIs(env.printer.objects['hi_io_remap'], env.remap)
+
+    def test_hi_sample_settings_are_refused(self):
+        # Hi 6 config: samples 1, samples_tolerance 0.5. Either lets the fake
+        # Hi's probe_uneven (touches up to 0.4 mm off) through.
+        for over in ({'samples': 1, 'samples_tolerance': 0.1},
+                     {'samples': 2, 'samples_tolerance': 0.5}):
+            with self.assertRaises(ConfigError) as cm:
+                make_probe(over, check_samples=True)
+            self.assertIn('samples_tolerance', str(cm.exception))
+        env = make_probe({'samples': 2, 'samples_tolerance': 0.1},
+                         check_samples=True)
+        self.assertEqual(env.probe.get_probe_params()['samples'], 2)
 
     def test_hi_config_values_build_sensor_commands(self):
         # Values from Hi 6 hi_data/config/printer.cfg [prtouch_v3].

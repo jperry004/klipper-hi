@@ -333,6 +333,28 @@ class MotorTest(unittest.TestCase):
         self.objects['gcode'].respond_raw.assert_called_once_with(
             "!! Motor X does not answer")
 
+    def test_silent_motor_with_its_stall_pin_up_stops_a_print(self):
+        calls = self.objects['buttons'].register_buttons.call_args_list
+        self.motor.wake()
+        self.set_state('Printing')
+        del self.line.answers[0x81, 0x0c, 0x0b]
+        calls[0][0][1](self.now, 1)
+        for call in self.printer.get_reactor().register_callback.mock_calls:
+            call[1][0](self.now)
+        self.printer.invoke_shutdown.assert_called_once_with(
+            "Motor X raised its stall pin and does not answer")
+
+    def test_silent_motor_with_its_stall_pin_down_only_warns(self):
+        calls = self.objects['buttons'].register_buttons.call_args_list
+        self.motor.wake()
+        self.set_state('Printing')
+        del self.line.answers[0x81, 0x0c, 0x0b]
+        for state in (1, 0):
+            calls[0][0][1](self.now, state)
+        for i in range(5):
+            self.poll()
+        self.printer.invoke_shutdown.assert_not_called()
+
     def test_watch_leaves_a_busy_line_alone(self):
         self.motor.wake()
         with self.motor.bus_lock:
