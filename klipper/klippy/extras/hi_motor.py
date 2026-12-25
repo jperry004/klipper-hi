@@ -11,12 +11,16 @@
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import logging
+import termios
 
 import serial
 
 from . import hi_motor_proto as proto
 
-ADDRS = {'x': 0x81, 'y': 0x82}      # Hi config
+ADDRS = {'x': 0x81, 'y': 0x82}          # Hi config
+STALL_PINS = {'x': 'PA8', 'y': 'PA6'}   # Hi config
+# termios.error is not an OSError
+LINE_ERRORS = (OSError, ValueError, termios.error)
 
 # Timings below: K2 code. Not yet checked on a Hi.
 REPLY_TIMEOUT = 0.2
@@ -42,12 +46,14 @@ class HiMotor:
         self.serial = None
         self.bus_lock = self.reactor.mutex()
         self.awake = False
+        # Motors that are, or may be, in homing mode
         self.armed = set()
         self.missed = {'x': 0, 'y': 0}
         self.reported = set()
         self.status = {a: {'ok': False, 'stall': False,
                            'errors': [], 'warnings': []} for a in ADDRS}
         self._setup_wake_pins(config)
+        self._setup_stall_pins(config)
         self.printer.load_object(config, 'idle_timeout')
         self.printer.load_object(config, 'stepper_enable')
         self.printer.register_event_handler('klippy:ready', self._ready)
@@ -61,7 +67,8 @@ class HiMotor:
 
     # Wake pins. Each motor takes its address from its own step and dir pins
     # at wake: 0x81 + dir + 2 * step (K2 code; gives the same levels as
-    # motor_control.cfg on the Hi). So those pins are held at the right level during the wake.
+    # motor_control.cfg on the Hi). So those pins are held at the right level
+    # during the wake.
     def _setup_wake_pins(self, config):
         ppins = self.printer.lookup_object('pins')
         self.wake_pins = []
@@ -84,6 +91,20 @@ class HiMotor:
                 " max_duration=0" % (oid, pin))
             self.pin_oids.append(oid)
         self.mcu.register_config_callback(self._build_config)
+
+    # A motor signals trouble on its stall pin, so look at once instead of
+    # waiting for the next poll. Stock does its check from a pin event too
+    # (Hi log, key789). Any change counts, so polarity doesn't matter.
+    def _setup_stall_pins(self, config):
+        buttons = self.printer.load_object(config, 'buttons')
+        for axis in sorted(ADDRS):
+            pin = config.get(axis + '_stall_pin', STALL_PINS[axis])
+            buttons.register_buttons(
+                [pin], lambda e, state, a=axis: self._stall_pin_changed(a))
+
+    def _stall_pin_changed(self, axis):
+        if self.awake and not self.armed:
+            self.reactor.register_callback(lambda e: self._watch_motor(axis))
 
     def _build_config(self):
         if self.file_check:
@@ -120,7 +141,7 @@ class HiMotor:
                                             exclusive=True)
             self.serial.reset_input_buffer()
             self.serial.write(frame)
-        except (OSError, ValueError) as e:
+        except LINE_ERRORS as e:
             raise self.printer.command_error(
                 "Motor line %s failed: %s" % (self.port, e))
 
@@ -143,7 +164,7 @@ class HiMotor:
                     self._pause(.005)
                     try:
                         buf += self.serial.read(256)
-                    except OSError as e:
+                    except LINE_ERRORS as e:
                         raise self.printer.command_error(
                             "Motor line %s failed: %s" % (self.port, e))
                     reply, buf = proto.find_reply(buf, addr, request[0])
@@ -153,17 +174,24 @@ class HiMotor:
             "Motor %s does not answer" % (axis.upper(),))
 
     def _set_stall_mode(self, axis, mode):
+        if mode == proto.STALL_HOMING:
+            # Before sending: the motor may arm and only the reply get lost
+            self.armed.add(axis)
         status, payload = self._query(axis, mode)
         if payload[:1] != bytes(mode[1:]):
             raise self.printer.command_error(
                 "Motor %s refused stall mode %d" % (axis.upper(), mode[1]))
+        if mode == proto.STALL_PRINTING:
+            self.armed.discard(axis)
 
     # Interface, see INTERFACES.md
     def wake(self):
         """Wake both motors. Turns the steppers off, so home afterwards."""
+        for axis in sorted(self.armed):
+            self._disarm_quietly(axis)
         self.awake = False
-        self.armed.clear()
-        # Nothing may step while the step and dir pins are held
+        # Nothing may step while the step and dir pins are held. motor_off()
+        # queues the disable behind any moves, so wait after it, not before
         self.printer.lookup_object('stepper_enable').motor_off()
         self.printer.lookup_object('toolhead').wait_moves()
         if self.file_check:
@@ -212,12 +240,10 @@ class HiMotor:
             self._set_stall_mode(axis, proto.STALL_PRINTING)
             self._pause(STALL_RELEASE_TIME)
             self._clear_and_check(axis)
-        # Before sending: status checks while armed can break homing (K2)
-        self.armed.add(axis)
+        # No status checks while armed: they can break homing (K2)
         try:
             self._set_stall_mode(axis, proto.STALL_HOMING)
         except self.printer.command_error:
-            # The motor may have armed and only the reply was lost
             self._disarm_quietly(axis)
             raise
 
@@ -230,7 +256,6 @@ class HiMotor:
         self._set_stall_mode(axis, proto.STALL_PRINTING)
         self._pause(STALL_RELEASE_TIME)
         self._clear_and_check(axis)
-        self.armed.discard(axis)
 
     def read_status(self, axis):
         if self.file_check:
@@ -274,8 +299,9 @@ class HiMotor:
         try:
             self.disarm_stall(axis)
         except self.printer.command_error as e:
-            # Not usable until it is woken again
-            self.awake = False
+            if axis in self.armed:
+                # Not usable until it is woken again
+                self.awake = False
             logging.warning("hi_motor: could not disarm %s: %s", axis, e)
 
     # Klipper turns the steppers off when homing fails. Don't leave a motor
@@ -287,7 +313,6 @@ class HiMotor:
     def _disarm_all(self, eventtime):
         for axis in sorted(self.armed):
             self._disarm_quietly(axis)
-        self.armed.clear()
 
     # Fault watch
     def _ready(self):
@@ -296,14 +321,13 @@ class HiMotor:
 
     def _poll(self, eventtime):
         for axis in sorted(ADDRS):
-            if not self.awake or self.armed or self.printer.is_shutdown():
-                break
-            self._check_motor(axis)
+            self._watch_motor(axis)
         return self.reactor.monotonic() + self.poll_interval
 
-    def _check_motor(self, axis):
-        if self.bus_lock.test():
-            # Never queue up behind an arm request: see arm_stall()
+    def _watch_motor(self, axis):
+        # A busy line may be an arm request: never queue up behind it
+        if (not self.awake or self.armed or self.printer.is_shutdown()
+                or self.bus_lock.test()):
             return
         try:
             status = self.read_status(axis)

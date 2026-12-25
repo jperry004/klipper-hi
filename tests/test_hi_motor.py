@@ -4,6 +4,7 @@
 import contextlib
 import pathlib
 import sys
+import termios
 import unittest
 from unittest import mock
 
@@ -120,7 +121,8 @@ class MotorTest(unittest.TestCase):
         self.line = ScriptedLine()
         self.line.answers = healthy_answers()
         self.objects = {name: mock.MagicMock() for name in (
-            'gcode', 'pins', 'stepper_enable', 'toolhead', 'idle_timeout')}
+            'gcode', 'pins', 'stepper_enable', 'toolhead', 'idle_timeout',
+            'buttons')}
         self.set_state('Idle')
         self.objects['gcode'].get_mutex.return_value = \
             contextlib.nullcontext()
@@ -131,6 +133,8 @@ class MotorTest(unittest.TestCase):
         self.printer = mock.MagicMock()
         self.printer.command_error = CommandError
         self.printer.lookup_object.side_effect = self.objects.__getitem__
+        self.printer.load_object.side_effect = \
+            lambda config, name: self.objects[name]
         self.printer.get_start_args.return_value = {}
         self.printer.is_shutdown.return_value = False
         reactor = self.printer.get_reactor.return_value
@@ -225,6 +229,66 @@ class MotorTest(unittest.TestCase):
             self.motor.arm_stall('x')
         self.assertIn((0x81, 0x11, 2), self.line.sent)
         self.assertFalse(self.motor.armed)
+
+    def test_disarm_with_a_fault_that_stays_keeps_the_watch_on(self):
+        self.motor.wake()
+        self.motor.arm_stall('x')
+        self.set_status(0x81, 2, 0x100)
+        with self.assertRaisesRegex(CommandError, "will not clear"):
+            self.motor.disarm_stall('x')
+        self.assertFalse(self.motor.armed)
+        self.poll()
+        self.assertIn((0x82, 0x0c, 0x0b), self.line.sent)
+
+    def test_wake_disarms_first(self):
+        self.motor.wake()
+        self.motor.arm_stall('x')
+        self.line.sent.clear()
+        del self.line.answers[0x82, 0x0e, 0x02]
+        with self.assertRaises(CommandError):
+            self.motor.wake()
+        self.assertLess(self.line.sent.index((0x81, 0x11, 2)),
+                        self.line.sent.index((0xff, 0x0e, 1)))
+        self.assertFalse(self.motor.armed)
+
+    def test_failed_wake_remembers_a_motor_left_in_homing_mode(self):
+        self.motor.wake()
+        self.motor.arm_stall('x')
+        self.line.answers.clear()
+        with self.assertRaises(CommandError):
+            self.motor.wake()
+        self.assertEqual(self.motor.armed, {'x'})
+        self.assertFalse(self.motor.awake)
+        self.line.answers = healthy_answers()
+        self.motor.wake()
+        self.assertFalse(self.motor.armed)
+
+    def test_arming_one_motor_sends_nothing_to_an_armed_one(self):
+        self.motor.wake()
+        self.motor.arm_stall('x')
+        self.line.sent.clear()
+        self.motor.arm_stall('y')
+        self.assertEqual({request[0] for request in self.line.sent}, {0x82})
+
+    def test_stall_pin_checks_at_once(self):
+        calls = self.objects['buttons'].register_buttons.call_args_list
+        self.assertEqual([call[0][0] for call in calls], [['PA8'], ['PA6']])
+        self.motor.wake()
+        self.set_state('Printing')
+        self.line.answers[0x81, 0x0c, 0x0b] = KEY789
+        for state in (1, 0):
+            calls[0][0][1](self.now, state)
+        for call in self.printer.get_reactor().register_callback.mock_calls:
+            call[1][0](self.now)
+        self.printer.invoke_shutdown.assert_called_once()
+
+    def test_line_error_is_a_normal_error(self):
+        self.motor.wake()
+        self.line.reset_input_buffer = mock.Mock(
+            side_effect=termios.error(5, "gone"))
+        with self.assertRaisesRegex(CommandError, "failed"):
+            self.motor.read_status('x')
+        self.poll()
 
     def test_failed_homing_disarms(self):
         self.motor.wake()
