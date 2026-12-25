@@ -17,7 +17,7 @@ HEAD = 0xf7
 BROADCAST = 0xff
 
 # The only requests this code may send, as (func, first argument).
-# Source: K2 code. Function 07 writes the motor's permanent memory and must
+# Source: K2 code, and all six are in a stock Hi's log. Function 07 writes the motor's permanent memory and must
 # never be added here.
 WAKE = (0x0e, 0x01)             # broadcast, no reply
 READ_ADDR = (0x0e, 0x02)        # reply payload: own address

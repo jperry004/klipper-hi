@@ -13,17 +13,15 @@ sys.path.insert(0, str(KLIPPY))
 from extras import hi_motor  # noqa: E402
 from extras import hi_motor_proto as proto  # noqa: E402
 
-# Captured from a K2 (K2-OpenKlipper tests/test_motor_proto.py)
+# Both captured from a Hi's klippy.log
 HEALTHY = bytes.fromhex("f7 81 0b 00 0c 00 00 00 00 00 00 00 00 fb")
+KEY789 = bytes.fromhex("f7 81 0b 02 0c 00 01 00 00 00 00 00 00 f4")
 
 
 def reply(addr, status, func, payload):
     body = bytes([len(payload) + 3, status, func]) + bytes(payload)
     return bytes([0xf7, addr]) + body + bytes([proto.crc8(body)])
 
-
-# Start of the Hi's key789 reply (HARDWARE.md), rest filled with zeros
-KEY789 = reply(0x81, 0x02, 0x0c, [0, 1, 0, 0, 0, 0, 0, 0])
 
 
 class ProtoTest(unittest.TestCase):
@@ -48,8 +46,6 @@ class ProtoTest(unittest.TestCase):
                           'errors': [], 'warnings': []})
 
     def test_key789(self):
-        self.assertTrue(KEY789.startswith(
-            bytes.fromhex("f7 81 0b 02 0c 00 01 00")))
         (status, payload), rest = proto.find_reply(KEY789, 0x81, 0x0c)
         decoded = proto.decode_status(status, payload)
         self.assertFalse(decoded['ok'])

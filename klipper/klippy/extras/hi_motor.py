@@ -60,8 +60,8 @@ class HiMotor:
                                         desc=func.__doc__)
 
     # Wake pins. Each motor takes its address from its own step and dir pins
-    # at wake: 0x81 + dir + 2 * step (K2 code; fits the Hi's pins and
-    # addresses). So those pins are held at the right level during the wake.
+    # at wake: 0x81 + dir + 2 * step (K2 code; gives the same levels as
+    # motor_control.cfg on the Hi). So those pins are held at the right level during the wake.
     def _setup_wake_pins(self, config):
         ppins = self.printer.lookup_object('pins')
         self.wake_pins = []
