@@ -1,0 +1,48 @@
+# Switch between stock and new Klipper
+
+**Never run on a real printer yet.** Stock to new and new to stock with a board restart are unproven.
+
+## Make the package (PC, Linux or Git Bash)
+    pip install ziglang
+    sh install/make_package.sh
+
+## On the Hi (over SSH)
+Copy `klipper-hi-package.tar.gz` to `/mnt/UDISK/`, then:
+
+    cd /mnt/UDISK && tar xzf klipper-hi-package.tar.gz
+    sh klipper-hi-package/tools/install.sh
+    cd /mnt/UDISK/klipper-hi/tools
+
+Installing changes nothing at boot.
+
+| Command | Does |
+|---|---|
+| `sh switch.sh status` | Shows what starts at boot and what is running |
+| `sh switch.sh verify` | Compares stock files with their checksums from install time |
+| `sh connect_test.sh` | Shows what the connect test will do |
+| `sh connect_test.sh --apply` | Runs it |
+| `sh switch.sh new` / `stock` | Changes what starts at boot. Then **power cycle** |
+| `sh switch.sh new --board-restart` / `stock --board-restart` | Also restarts the boards and starts that Klipper now |
+| `sh undo.sh` | Removes klipper-hi. Your new-Klipper config is kept in `/mnt/UDISK/klipper-hi-saved/` |
+
+A power cycle is the normal way. A board restart is for when nobody can power cycle.
+It does not restart the X/Y motor drives. If any board does not answer, neither
+Klipper is started: power cycle.
+
+If SSH drops during a switch or connect test, it keeps running. Read
+`/mnt/UDISK/klipper-hi/logs/`. Connect test results are in
+`/mnt/UDISK/klipper-hi/connect_test/`.
+
+A board restart needs a running Klipper that is idle. Coming from the new Klipper,
+it starts stock first to do the reset. If stock comes up not ready, that check is
+skipped, because it was started seconds ago and can't be printing.
+
+## What changes on the printer
+- New: `/mnt/UDISK/klipper-hi/`, `/etc/init.d/klipper_hi`
+- While switched to new: the link `/etc/rc.d/S55klipper` is replaced by `S55klipper_hi`
+- No stock file is edited. `mcu_update` is not touched. `mcu_util` is only run with `-c` and `-s`
+- The new Klipper logs to `/mnt/UDISK/printer_data/logs/klippy_hi.log`
+
+## Known limit
+While the new Klipper runs, something that restarts the stock service (the screen
+or Moonraker's service restart) could start stock next to it. Not checked.

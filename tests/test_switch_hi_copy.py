@@ -1,0 +1,262 @@
+# A pretend copy of the Hi's files for the switch tests: stand-in stock
+# Klipper, init system and mcu_util, all writing to one event log.
+# (Holds no tests itself.)
+import atexit
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+
+REPO = pathlib.Path(__file__).resolve().parents[1]
+
+STOCK_KLIPPY = r'''
+import json, os, socket, sys
+root = sys.argv[1]
+path = root + '/tmp/klippy_uds'
+if os.path.exists(path):
+    os.unlink(path)
+server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+server.bind(path)
+server.listen(5)
+while True:
+    conn, _ = server.accept()
+    data = b''
+    while not data.endswith(b'\x03'):
+        more = conn.recv(4096)
+        if not more:
+            break
+        data += more
+    if not data:
+        continue
+    req = json.loads(data[:-1])
+    with open(root + '/stock.json') as f:
+        st = json.load(f)
+    result = {}
+    if req['method'] == 'info':
+        result = {'state': st['state'], 'state_message': ''}
+    elif req['method'] == 'gcode/firmware_restart':
+        with open(root + '/events', 'a') as f:
+            f.write('firmware_restart\n')
+    elif req['method'] == 'objects/query':
+        have = {'print_stats': {'state': st['print']},
+                'virtual_sdcard': {'is_active': st['print'] == 'printing'},
+                'pause_resume': {'is_paused': st['print'] == 'paused'},
+                'heaters': {'available_heaters': list(st['targets'])}}
+        for name, target in st['targets'].items():
+            have[name] = {'target': target}
+        result = {'status': {k: have[k] for k in req['params']['objects']}}
+    conn.sendall(json.dumps({'id': req['id'], 'result': result}).encode()
+                 + b'\x03')
+    conn.close()
+'''
+
+STOCK_INIT = r'''#!/bin/sh /etc/rc.common
+START=55
+start() {
+    echo "start stock" >> "$HI_ROOT/events"
+    "$HI_ROOT/usr/share/klippy-env/bin/python" \
+        "$HI_ROOT/usr/share/klipper/klippy/klippy.py" "$HI_ROOT" \
+        >/dev/null 2>&1 &
+    echo $! > "$HI_ROOT/tmp/stock.pid"
+}
+stop() {
+    echo "stop stock" >> "$HI_ROOT/events"
+    [ -f "$HI_ROOT/tmp/stock.pid" ] && kill "$(cat "$HI_ROOT/tmp/stock.pid")"
+    rm -f "$HI_ROOT/tmp/stock.pid"
+}
+'''
+
+# Stand-in for OpenWrt's /etc/rc.common, with just enough of procd
+RC_COMMON = r'''
+script=$1
+action=$2
+pidfile="$HI_ROOT/tmp/$(basename "$script").pid"
+procd_open_instance() { :; }
+procd_set_param() {
+    [ "$1" = command ] || return 0
+    shift
+    CMD="$*"
+}
+procd_close_instance() {
+    echo "start new" >> "$HI_ROOT/events"
+    $CMD >/dev/null 2>&1 &
+    echo $! > "$pidfile"
+}
+. "$script"
+case $action in
+    start) if [ -n "${USE_PROCD:-}" ]; then start_service; else start; fi ;;
+    stop)
+        if [ -n "${USE_PROCD:-}" ]; then
+            echo "stop new" >> "$HI_ROOT/events"
+            [ -f "$pidfile" ] && kill "$(cat "$pidfile")"
+            rm -f "$pidfile"
+        else
+            stop
+        fi ;;
+esac
+'''
+
+MCU_UTIL = r'''
+import json, os, sys, time
+root = os.environ['HI_ROOT']
+assert sys.argv[1] == '-i'
+port, flags = sys.argv[2][len(root):], sys.argv[3:]
+with open(root + '/events', 'a') as f:
+    f.write('mcu_util %s %s\n' % (port, ' '.join(flags)))
+with open(root + '/mcu.json') as f:
+    what = json.load(f).get(port + ' ' + flags[0])
+if what == 'hang':
+    time.sleep(60)
+sys.exit(1 if what == 'fail' else 0)
+'''
+
+GOOD_RESTART = ['firmware_restart', 'stop stock',
+                'mcu_util /dev/ttyS2 -c', 'mcu_util /dev/ttyS4 -c',
+                'mcu_util /dev/ttyS3 -c', 'mcu_util /dev/ttyS2 -s',
+                'mcu_util /dev/ttyS4 -s', 'mcu_util /dev/ttyS3 -s']
+
+
+_C_HELPER = []
+
+
+def host_c_helper():
+    """c_helper.so for the computer running the tests."""
+    src = REPO / 'klipper' / 'klippy' / 'chelper'
+    if not _C_HELPER:
+        # A new folder each run, so an old build is never reused
+        out = pathlib.Path(tempfile.mkdtemp(prefix='chelper_')) / 'c_helper.so'
+        subprocess.check_call(
+            'gcc -O2 -shared -fPIC -o %s *.c -lm -lpthread' % (out,),
+            shell=True, cwd=str(src))
+        atexit.register(shutil.rmtree, str(out.parent), True)
+        _C_HELPER.append(out)
+    return _C_HELPER[0]
+
+
+class HiCopy:
+    def __init__(self):
+        # Short: unix socket paths are limited to about 100 characters
+        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix='hi_'))
+        self.root = self.tmp / 'root'
+        r = self.root
+        for d in ('etc/init.d', 'etc/rc.d', 'usr/bin', 'tmp', 'dev',
+                  'usr/share/klipper/klippy', 'usr/share/klippy-env/bin',
+                  'usr/share/moonraker', 'mnt/UDISK/printer_data/logs',
+                  'mnt/UDISK/printer_data/config'):
+            (r / d).mkdir(parents=True)
+        self.script('etc/rc.common', RC_COMMON)
+        self.script('etc/init.d/klipper', STOCK_INIT)
+        self.script('etc/init.d/mcu_update', '#!/bin/sh\n# boards\n')
+        os.symlink('../init.d/klipper', str(r / 'etc/rc.d/S55klipper'))
+        os.symlink('../init.d/mcu_update', str(r / 'etc/rc.d/S13mcu_update'))
+        self.script('usr/share/klipper/klippy/klippy.py', STOCK_KLIPPY)
+        self.script('usr/share/moonraker/moonraker.conf', '[server]\n')
+        self.script('mnt/UDISK/printer_data/config/printer.cfg', '# stock\n')
+        self.script('usr/share/klippy-env/bin/python',
+                    '#!/bin/sh\nexec %s "$@"\n' % (sys.executable,))
+        self.script('usr/bin/mcu_util',
+                    '#!%s\n%s' % (sys.executable, MCU_UTIL))
+        self.stock(state='ready')
+        self.mcu({})
+        (r / 'events').write_text('')
+        self.package = self.tmp / 'package'
+        skip = shutil.ignore_patterns('__pycache__', '*.so', '*.o')
+        shutil.copytree(str(REPO / 'klipper'), str(self.package / 'klipper'),
+                        ignore=skip)
+        shutil.copytree(str(REPO / 'install'), str(self.package / 'tools'),
+                        ignore=skip)
+        (self.package / 'config').mkdir()
+        cfg = (REPO / 'install' / 'connect_test.cfg').read_text()
+        (self.package / 'config' / 'printer.cfg').write_text(
+            cfg.replace('serial: /dev/', 'serial: %s/dev/' % (r,)))
+        (self.package / 'lib').mkdir()
+        shutil.copy(str(host_c_helper()),
+                    str(self.package / 'lib' / 'c_helper-softfp.so'))
+        self.env = dict(os.environ, HI_ROOT=str(r), HI_SETTLE_TIMEOUT='3',
+                        HI_READY_TIMEOUT='30', HI_MCU_UTIL_TIMEOUT='3')
+        self.env.pop('MCU_UTIL', None)
+
+    def script(self, path, text):
+        p = self.root / path
+        p.write_text(text)
+        p.chmod(0o755)
+
+    def stock(self, state='ready', printing='standby', targets=None):
+        (self.root / 'stock.json').write_text(json.dumps(
+            {'state': state, 'print': printing,
+             'targets': targets or {'extruder': 0, 'heater_bed': 0}}))
+
+    def mcu(self, behaviour):
+        (self.root / 'mcu.json').write_text(json.dumps(behaviour))
+
+    def events(self):
+        return (self.root / 'events').read_text().splitlines()
+
+    def clear_events(self):
+        (self.root / 'events').write_text('')
+
+    def command(self, name, *args):
+        tools = self.package / 'tools'
+        if name != 'install':
+            tools = self.root / 'mnt/UDISK/klipper-hi/tools'
+            if not tools.exists():
+                tools = self.package / 'tools'
+        return ['sh', str(tools / (name + '.sh'))] + list(args)
+
+    def run(self, name, *args):
+        res = subprocess.run(self.command(name, *args), env=self.env,
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             timeout=200)
+        return res.returncode, res.stdout.decode(errors='replace')
+
+    def boot_stock(self):
+        """What a power cycle with stock set to boot would leave running."""
+        subprocess.check_call(
+            ['sh', str(self.root / 'etc/rc.common'),
+             str(self.root / 'etc/init.d/klipper'), 'start'], env=self.env)
+        end = time.monotonic() + 10
+        while not (self.root / 'tmp/klippy_uds').exists():
+            assert time.monotonic() < end
+            time.sleep(0.05)
+        self.clear_events()
+
+    def running(self, part):
+        found = []
+        for pid in os.listdir('/proc'):
+            try:
+                with open('/proc/%s/cmdline' % pid, 'rb') as f:
+                    args = f.read().split(b'\0')
+            except OSError:
+                continue
+            if str(self.root / part).encode() in args[1:3]:
+                found.append(int(pid))
+        return found
+
+    def stock_running(self):
+        return self.running('usr/share/klipper/klippy/klippy.py')
+
+    def new_running(self):
+        return self.running('mnt/UDISK/klipper-hi/klipper/klippy/klippy.py')
+
+    def stock_snapshot(self):
+        """Every file a stock Hi has, with content or link target."""
+        out = {}
+        for top in ('etc', 'usr', 'mnt/UDISK/printer_data/config'):
+            for d, dirs, files in os.walk(str(self.root / top)):
+                for n in files + dirs:
+                    p = os.path.join(d, n)
+                    if os.path.islink(p):
+                        out[p] = 'link:' + os.readlink(p)
+                    elif os.path.isfile(p):
+                        with open(p, 'rb') as f:
+                            out[p] = f.read()
+        return out
+
+    def close(self):
+        for pid in self.stock_running() + self.new_running():
+            os.kill(pid, 9)
+        shutil.rmtree(str(self.tmp), ignore_errors=True)
