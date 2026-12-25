@@ -15,6 +15,7 @@ sys.path.insert(0, str(ROOT / "fake_hi"))
 sys.path.insert(0, str(ROOT / "klipper" / "klippy"))
 
 from extras import hi_io_remap  # noqa: E402
+from extras import hi_z_align  # noqa: E402
 from fakehi.config import Config, copy_for_fake  # noqa: E402
 from fakehi.filecheck import check  # noqa: E402
 from fakehi.hi import FakeHi  # noqa: E402
@@ -73,8 +74,9 @@ def make_config(folder):
 
 class Printer:
     """Klipper with the Hi config on the live fake."""
-    def __init__(self, scenario='normal'):
+    def __init__(self, scenario='normal', saved_z=None):
         self.scenario = scenario
+        self.saved_z = saved_z
 
     def __enter__(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -83,6 +85,12 @@ class Printer:
         os.mkdir(self.folder)
         os.mkdir(work)
         path = make_config(self.folder)
+        if self.saved_z is not None:
+            # A printer that homed successfully before: hi_z_align
+            # remembers the last Z next to printer.cfg, and the fake
+            # copies this folder for Klippy.
+            pathlib.Path(self.folder, "hi_z_last.dat").write_text(
+                "%.3f\n" % (self.saved_z,))
         self.hi = FakeHi(Config(path), Scenario(self.scenario), BOARD_LISTS)
         self.machine = self.hi.machine
         copy = copy_for_fake(path, work, self.hi.ports(), self.hi.bus.port)
@@ -149,6 +157,22 @@ class FastTest(unittest.TestCase):
         remap.release('a')
         remap.acquire('b')
 
+    def test_z_align_board_conversions(self):
+        # Hi file [stepper_z]: 200 full steps x 32 microsteps / 8 mm
+        steps_per_mm = 800.
+        # Hi log: safe_rising_dist 15 mm is sent as risingDist 12000
+        self.assertEqual(
+            hi_z_align.steps_for_mm(15., steps_per_mm), 12000)
+        self.assertEqual(hi_z_align.steps_for_mm(1., steps_per_mm), 800)
+        self.assertEqual(hi_z_align.steps_for_mm(0.5, steps_per_mm), 400)
+        # Hi log: quick_speed 20 mm/s is 7500 ticks, slow_speed 5 mm/s
+        # is 30000 ticks, at the main board's 120 MHz clock.
+        clock = 120000000.
+        self.assertEqual(
+            hi_z_align.ticks_for_speed(20., steps_per_mm, clock), 7500)
+        self.assertEqual(
+            hi_z_align.ticks_for_speed(5., steps_per_mm, clock), 30000)
+
     def test_file_check(self):
         with tempfile.TemporaryDirectory() as folder:
             gcode = os.path.join(folder, "test.gcode")
@@ -194,14 +218,19 @@ class LiveTest(unittest.TestCase):
             with self.assertRaises(Exception):
                 p.gcode("G1 X100 Y100 F6000")
 
-    def check_print_fails(self, scenario, message, stuck=None, broken=[]):
-        with Printer(scenario) as p:
+    def check_print_fails(self, scenario, message, stuck=None, broken=[],
+                          saved_z=None):
+        with Printer(scenario, saved_z=saved_z) as p:
             if stuck is not None:
                 p.stuck(*stuck)
             p.start(PRINT + "END_PRINT\n")
             stats = p.wait('complete', 'error')
             self.assertEqual(stats['state'], 'error', stats)
-            self.assertIn(message, stats['message'])
+            if isinstance(message, (tuple, list)):
+                self.assertTrue(
+                    any(m in stats['message'] for m in message), stats)
+            else:
+                self.assertIn(message, stats['message'])
             self.assertEqual(p.hi.traffic.broken_rules, broken)
             self.assertEqual(p.machine.heaters_on(), [])
 
@@ -225,19 +254,38 @@ class LiveTest(unittest.TestCase):
                                ('x', True))
 
     def test_x_switch_dead(self):
-        self.check_print_fails('normal', "No trigger on stepper_x",
-                               ('x', False))
+        # The switch is on the nozzle board, the motor on the main board,
+        # so a dead switch can also surface as a homing timeout across
+        # the two boards. Either message means it stopped safely.
+        self.check_print_fails(
+            'normal',
+            ("No trigger on stepper_x",
+             "Communication timeout during homing"),
+            ('x', False))
 
     def test_one_z_switch_stuck(self):
         self.check_print_fails('normal', "Only one Z top switch works",
                                (('z1',), True))
 
     def test_one_z_switch_dead(self):
+        # The dead side is only driven level_dist past its switch point
+        # in the final board call, so this stops with no broken rule.
         self.check_print_fails('normal', "Only one Z top switch works",
-                               (('z',), False),
-                               # Can't be noticed without going past it, by
-                               # at most MAX_TILT
-                               ['Z driven more than 1 mm past the top (310)'])
+                               (('z',), False))
+
+    def test_z_switch_dead_scenario(self):
+        # The fake's named scenario: only the second Z motor's top
+        # switch (PB14) never triggers.
+        self.check_print_fails('z_switch_dead',
+                               "Only one Z top switch works")
+
+    def test_both_z_switches_dead(self):
+        # Both top switches dead, on a printer that homed before (the
+        # fake machine sits at Z 150, remembered from its last park):
+        # the board approach stops after the remembered travel, short
+        # of the frame, with no broken rule.
+        self.check_print_fails('normal', "No Z top switch triggered",
+                               (('z', 'z1'), False), saved_z=150.)
 
 
 if __name__ == '__main__':

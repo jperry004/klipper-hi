@@ -25,7 +25,8 @@ Registers itself as `probe`, with the same methods as Klipper's own `PrinterProb
 - Takes the shared pins through `hi_io_remap` and always gives them back, also after an error.
 
 ## Z homing: `[hi_z_align]` (agent 4)
-- `HI_HOME_Z_UP`: goes up until a top switch triggers, then levels both sides on their own switches. Z is then `top_position`.
+- `HI_HOME_Z_UP`: homes Z up with Creality's board-side `config_z_align_up` / `query_z_align_up` (`z_align_status` flag 1 = both top switches found; any other flag is a failure). No board call moves more than `safe_rising_dist` (15 mm, Hi file). The approach runs in `approach_step` (1 mm) board calls, checking the switches between calls, for at most the approach budget: from the remembered Z (`hi_z_last.dat` next to `printer.cfg`, saved by `HI_Z_REMEMBER` at print end/cancel/pause, after a successful home and at shutdown) when there is one, else the full travel from `stepper_z` `position_min`. Once a switch triggers, one last call of `level_dist` (0.5 mm) levels the other side, so a dead switch overruns by at most that much. Afterwards Z is `top_position`, backed off 3 mm, and both switches must read released or homing fails as stuck.
+- `HI_Z_REMEMBER`: saves the current Z height for the next startup's approach budget. A no-op when Z is not homed.
 - `HI_PROBE_Z_ZERO`: touches the bed at the current X/Y and makes that Z 0. Start 3 mm above the bed.
 - `HI_Z_TOP_CALIBRATE`: with the nozzle touching the bed, works out `top_position`. Each printer needs this once. If it is more than about 0.6 mm wrong, probing stops with an error.
 - `G28` does all of this through `[homing_override]`. Klipper's own probe homing is not used.
