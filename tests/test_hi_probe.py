@@ -1,4 +1,4 @@
-# Tests for the Creality Hi nozzle probe (hi_probe).
+# Tests for the Creality Hi nozzle probe (hi_probe / hi_probe_mcu).
 # Run from the repo root: python3 -m unittest discover tests
 import pathlib
 import sys
@@ -18,6 +18,9 @@ class CommandError(Exception):
 
 class ConfigError(Exception):
     pass
+
+
+ACK_OK = {'oid': 0, 'err': 0, 'expar0': 0, 'expar1': 0}
 
 
 class FakeGcmd:
@@ -65,6 +68,9 @@ class FakeGcmd:
         if 'above' in kw and value <= kw['above']:
             raise CommandError("Option '%s' must be above %s"
                                % (name, kw['above']))
+        if 'below' in kw and value >= kw['below']:
+            raise CommandError("Option '%s' must be below %s"
+                               % (name, kw['below']))
 
     def respond_info(self, msg, log=True):
         self.messages.append(msg)
@@ -107,13 +113,15 @@ class FakeConfig:
         'samples_result': 'average',
         'samples_tolerance': 0.1,
         'samples_tolerance_retries': 0,
-        'minimum_z_position': 0.,
+        # Hi 6 config [stepper_z] position_min: -5
+        'minimum_z_position': -5.,
     }
 
     def __init__(self, printer, overrides=None, name='hi_probe'):
         self.printer = printer
         self.name = name
         self.values = dict(self.DEFAULTS)
+        self.read = []
         if overrides:
             self.values.update(overrides)
 
@@ -124,10 +132,12 @@ class FakeConfig:
         return self.name
 
     def get(self, option, default=None, note_valid=True):
+        self.read.append(option)
         return self.values.get(option, default)
 
     def getfloat(self, option, default=None, minval=None, maxval=None,
                  above=None, below=None, note_valid=True):
+        self.read.append(option)
         v = self.values.get(option, default)
         if v is None:
             return None
@@ -144,6 +154,7 @@ class FakeConfig:
 
     def getint(self, option, default=None, minval=None, maxval=None,
                note_valid=True):
+        self.read.append(option)
         v = self.values.get(option, default)
         if v is None:
             return None
@@ -155,6 +166,7 @@ class FakeConfig:
         return v
 
     def getchoice(self, option, choices, default=None):
+        self.read.append(option)
         v = self.get(option, default)
         allowed = choices if isinstance(choices, (list, tuple)) \
             else list(choices.keys())
@@ -175,21 +187,47 @@ class FakeConfig:
         raise ConfigError(msg)
 
 
+class FakeReactor:
+    def __init__(self):
+        self.now = 0.
+
+    def monotonic(self):
+        return self.now
+
+    def pause(self, until):
+        self.now = max(self.now, until)
+        return self.now
+
+
 class FakePrinter:
     command_error = CommandError
     config_error = ConfigError
 
     def __init__(self):
         self.objects = {}
+        self.loadables = {}
         self.handlers = {}
         self.shutdown = False
         self.reactor = FakeReactor()
+        self.load_object_calls = []
 
     def add_object(self, name, obj):
         if name in self.objects:
             raise ConfigError("Printer object '%s' already created"
                               % (name,))
         self.objects[name] = obj
+
+    def load_object(self, config, name, default=...):
+        self.load_object_calls.append(name)
+        if name in self.objects:
+            return self.objects[name]
+        if name in self.loadables:
+            obj = self.loadables[name]
+            self.objects[name] = obj
+            return obj
+        if default is not ...:
+            return default
+        raise ConfigError("Unable to load module '%s'" % (name,))
 
     def lookup_object(self, name, default=...):
         if name in self.objects:
@@ -212,9 +250,27 @@ class FakePrinter:
         return self.shutdown
 
 
-class FakeReactor:
-    def monotonic(self):
-        return 0.
+class FakeStepper:
+    def __init__(self, name, oid):
+        self.name = name
+        self.oid = oid
+
+    def get_name(self):
+        return self.name
+
+    def get_oid(self):
+        return self.oid
+
+    def is_active_axis(self, axis):
+        return axis == 'z' and self.name in ('stepper_z', 'stepper_z1')
+
+
+class FakeKinematics:
+    def get_steppers(self):
+        return [FakeStepper('stepper_x', 10),
+                FakeStepper('stepper_y', 11),
+                FakeStepper('stepper_z', 12),
+                FakeStepper('stepper_z1', 13)]
 
 
 class FakeToolhead:
@@ -222,6 +278,7 @@ class FakeToolhead:
         self.pos = list(pos)
         self.homed_axes = 'xyz'
         self.moves = []
+        self.kin = FakeKinematics()
 
     def get_position(self):
         return list(self.pos)
@@ -242,18 +299,24 @@ class FakeToolhead:
         return {'homed_axes': self.homed_axes,
                 'position': tuple(self.pos)}
 
+    def get_kinematics(self):
+        return self.kin
+
 
 class FakeHoming:
     def __init__(self, printer):
         self.printer = printer
         self.script = []
         self.calls = 0
+        self.targets = []
 
     def check_probe_first_home(self, gcmd):
-        return False
+        return (gcmd.get_command() == 'G28'
+                and gcmd.get('HOME_ATTEMPT_NUM', None) == '1')
 
     def probing_move(self, mcu_probe, pos, speed, check_movement=True):
         self.calls += 1
+        self.targets.append(float(pos[2]))
         toolhead = self.printer.lookup_object('toolhead')
         if not self.script:
             raise CommandError("No trigger on probe after full movement")
@@ -265,21 +328,115 @@ class FakeHoming:
         return list(toolhead.pos)
 
 
+class FakeQuery:
+    def __init__(self, mcu, name, fmt, resp_fmt, oid):
+        self.mcu = mcu
+        self.name = name
+        self.fmt = fmt
+        self.resp_fmt = resp_fmt
+        self.oid = oid
+
+    def send(self, data=(), minclock=0, reqclock=0, retry=True):
+        self.mcu.sent.append((self.name, tuple(data)))
+        q = self.mcu.responses.get(self.name, self.mcu.default_response)
+        if callable(q):
+            q = q(data)
+        if isinstance(q, BaseException):
+            raise q
+        if isinstance(q, list):
+            q = q.pop(0) if q else self.mcu.default_response
+        if isinstance(q, dict):
+            return dict(q)
+        return q
+
+
+class FakeCommand:
+    def __init__(self, mcu, name):
+        self.mcu = mcu
+        self.name = name
+
+    def send(self, data=(), minclock=0, reqclock=0):
+        self.mcu.sent.append((self.name, tuple(data)))
+
+
+class FakeMCU:
+    def __init__(self, printer, name):
+        self.printer = printer
+        self.name = name
+        self.oid = 0
+        self.config_cmds = []
+        self.callbacks = []
+        self.query_formats = []
+        self.sent = []
+        self.responses = {}
+        self.default_response = dict(ACK_OK)
+
+    def get_printer(self):
+        return self.printer
+
+    def get_name(self):
+        return self.name
+
+    def is_fileoutput(self):
+        return False
+
+    def create_oid(self):
+        oid = self.oid
+        self.oid += 1
+        return oid
+
+    def add_config_cmd(self, cmd):
+        self.config_cmds.append(cmd)
+
+    def register_config_callback(self, cb):
+        self.callbacks.append(cb)
+
+    def _run_callbacks(self):
+        for cb in self.callbacks:
+            cb()
+
+    def lookup_query_command(self, cmd_format, resp_format, oid=None,
+                             cq=None, is_async=False):
+        self.query_formats.append((cmd_format, resp_format, oid))
+        return FakeQuery(self, cmd_format.split()[0], cmd_format,
+                         resp_format, oid)
+
+    def lookup_command(self, cmd_format, cq=None):
+        return FakeCommand(self, cmd_format.split()[0])
+
+    def seconds_to_clock(self, sec):
+        return int(round(sec * 120000000))
+
+    def estimated_print_time(self, eventtime):
+        return eventtime
+
+    def sent_names(self):
+        return [name for name, data in self.sent]
+
+
 class FakeEndstop:
-    def __init__(self, pin):
+    def __init__(self, pin, mcu):
         self.pin = pin
+        self.mcu = mcu
         self.triggered = False
         self.steppers = []
 
+    def get_mcu(self):
+        return self.mcu
+
     def add_stepper(self, stepper):
         self.steppers.append(stepper)
+
+    def get_steppers(self):
+        return list(self.steppers)
 
     def query_endstop(self, print_time):
         return self.triggered
 
 
 class FakePins:
-    def __init__(self):
+    def __init__(self, main_mcu):
+        self.main_mcu = main_mcu
         self.chips = {}
         self.endstops = []
 
@@ -289,7 +446,7 @@ class FakePins:
     def setup_pin(self, pin_type, pin_params):
         if pin_type != 'endstop':
             raise CommandError("unexpected pin type %s" % (pin_type,))
-        endstop = FakeEndstop(pin_params)
+        endstop = FakeEndstop(pin_params, self.main_mcu)
         self.endstops.append(endstop)
         return endstop
 
@@ -319,25 +476,42 @@ def make_probe(overrides=None):
     gcode = FakeGcode(printer)
     remap = FakeRemap()
     homing = FakeHoming(printer)
-    pins = FakePins()
+    main_mcu = FakeMCU(printer, 'mcu')
+    nozzle_mcu = FakeMCU(printer, 'nozzle_mcu')
+    pins = FakePins(main_mcu)
+    # hi_io_remap is deliberately not in objects; load_object() must load it.
+    printer.loadables['hi_io_remap'] = remap
     printer.objects.update({
         'pins': pins,
         'gcode': gcode,
         'toolhead': toolhead,
         'homing': homing,
-        'hi_io_remap': remap,
+        'mcu': main_mcu,
+        'mcu nozzle_mcu': nozzle_mcu,
     })
     config = FakeConfig(printer, overrides)
     probe = hi_probe.load_config(config)
+    printer.send_event('klippy:mcu_identify')
+    main_mcu._run_callbacks()
+    nozzle_mcu._run_callbacks()
     env = types.SimpleNamespace(
         printer=printer, toolhead=toolhead, gcode=gcode, remap=remap,
         homing=homing, pins=pins, config=config, probe=probe,
+        main_mcu=main_mcu, nozzle_mcu=nozzle_mcu,
         endstop=pins.endstops[0])
     return env
 
 
 def gcmd(env, command='PROBE', **params):
     return FakeGcmd(command, params, env.gcode)
+
+
+def sent_count(mcu, name):
+    return sum(1 for n, data in mcu.sent if n == name)
+
+
+def sent_args(mcu, name):
+    return [data for n, data in mcu.sent if n == name]
 
 
 class RegistrationTest(unittest.TestCase):
@@ -351,18 +525,13 @@ class RegistrationTest(unittest.TestCase):
                     'PROBE_CALIBRATE', 'Z_OFFSET_APPLY_PROBE'):
             self.assertIn(cmd, env.gcode.commands)
 
-    def test_default_pin_is_the_hi_pressure_swap_pin(self):
+    def test_hi_io_remap_is_loaded_with_load_object(self):
         env = make_probe()
-        # Hi 6 config [prtouch_v3]: pres_swap_pin: nozzle_mcu:PA15.
-        self.assertEqual(env.endstop.pin, 'nozzle_mcu:PA15')
-        env = make_probe({'pres_swap_pin': 'nozzle_mcu:PB13'})
-        self.assertEqual(env.endstop.pin, 'nozzle_mcu:PB13')
-        env = make_probe({'pin': 'nozzle_mcu:PB14',
-                          'pres_swap_pin': 'nozzle_mcu:PB13'})
-        self.assertEqual(env.endstop.pin, 'nozzle_mcu:PB14')
+        self.assertIn('hi_io_remap', env.printer.load_object_calls)
+        self.assertIs(env.printer.objects['hi_io_remap'], env.remap)
 
-    def test_hi_prtouch_v3_config_keys_load(self):
-        # Values copied from Hi 6 hi_data/config/printer.cfg [prtouch_v3].
+    def test_hi_config_values_build_sensor_commands(self):
+        # Values from Hi 6 hi_data/config/printer.cfg [prtouch_v3].
         env = make_probe({
             'z_offset': 0, 'speed': 5, 'samples': 1,
             'samples_result': 'median', 'samples_tolerance_retries': 5,
@@ -371,10 +540,8 @@ class RegistrationTest(unittest.TestCase):
             'pres_swap_pin': 'nozzle_mcu:PA15',
             'pres_cs0_pin': 'nozzle_mcu:PB13, nozzle_mcu:PB14',
             'pres_tri_hold': '4000, 10000, 500',
-            'prth_tmp_comp': '26,300,0,0.20',
-            'prth_max_chps': 8, 'prth_min_fans': 0.65,
         })
-        self.assertEqual(env.endstop.pin, 'nozzle_mcu:PA15')
+        self.assertEqual(env.endstop.pin, '!PC7')
         self.assertEqual(env.probe.get_offsets(), (0., 0., 0.))
         params = env.probe.get_probe_params()
         self.assertEqual(params['probe_speed'], 5.)
@@ -382,14 +549,21 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(params['samples_result'], 'median')
         self.assertEqual(params['samples_tolerance'], 0.5)
         self.assertEqual(params['samples_tolerance_retries'], 5)
-        hi_cfg = env.probe.mcu_probe.hi_config
-        self.assertEqual(hi_cfg['step_swap_pin'], '!PC7')
-        self.assertEqual(hi_cfg['pres_cs0_pin'],
-                         'nozzle_mcu:PB13, nozzle_mcu:PB14')
-        self.assertEqual(hi_cfg['pres_tri_hold'], '4000, 10000, 500')
-        self.assertEqual(hi_cfg['prth_tmp_comp'], '26,300,0,0.20')
-        self.assertEqual(hi_cfg['prth_max_chps'], 8)
-        self.assertEqual(hi_cfg['prth_min_fans'], 0.65)
+        pres_cfg = [c for c in env.nozzle_mcu.config_cmds
+                    if c.startswith('config_prtouch_pres')]
+        self.assertEqual(len(pres_cfg), 1)
+        self.assertIn('swp_pin=PA15', pres_cfg[0])
+        self.assertIn('clk_pin=PB13', pres_cfg[0])
+        self.assertIn('sdo_pin=PB14', pres_cfg[0])
+        step_cfg = [c for c in env.main_mcu.config_cmds
+                    if c.startswith('config_prtouch_step')]
+        self.assertEqual(len(step_cfg), 1)
+        self.assertIn('oid_xstp=10 oid_ystp=11 oid_zstp=12', step_cfg[0])
+        self.assertIn('swp_pin=PC7', step_cfg[0])
+        # Both Hi Z steppers must be attached to the probe endstop.
+        self.assertEqual(
+            [s.get_name() for s in env.endstop.steppers],
+            ['stepper_z', 'stepper_z1'])
 
     def test_offsets_and_probe_params(self):
         env = make_probe({'x_offset': 1., 'y_offset': -2.,
@@ -401,7 +575,7 @@ class RegistrationTest(unittest.TestCase):
 
 
 class SingleProbeTest(unittest.TestCase):
-    def test_probe_takes_and_returns_shared_pins(self):
+    def test_probe_uses_sensor_commands_and_shared_pins(self):
         env = make_probe()
         env.homing.script = [0.42]
         result = gcmd(env)
@@ -410,6 +584,19 @@ class SingleProbeTest(unittest.TestCase):
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
         self.assertEqual(env.homing.calls, 1)
+        self.assertEqual(env.homing.targets, [-0.6])
+        self.assertEqual(env.main_mcu.sent_names()[0], 'start_prtouch_step')
+        self.assertEqual(env.nozzle_mcu.sent_names()[0], 'start_prtouch_pres')
+        self.assertIn('stop_prtouch_pres', env.nozzle_mcu.sent_names())
+        self.assertIn('stop_prtouch_step', env.main_mcu.sent_names())
+        start = sent_args(env.nozzle_mcu, 'start_prtouch_pres')[0]
+        # oid, cfg_regs, acq_tick, tftr, hftr, lftr, min, max, add, dead
+        self.assertEqual(start[1], 60)
+        self.assertEqual(start[2],
+                         int(round(hi_probe.SAMPLE_PERIOD * 120000000)))
+        self.assertEqual(start[3:6], (5, 1, 800))
+        self.assertEqual(start[6:9], (4000, 10000, 500))
+        self.assertEqual(start[9], 128)
         status = env.probe.get_status(0.)
         self.assertAlmostEqual(status['last_probe_position'][2], 0.42)
         self.assertAlmostEqual(status['last_z_result'], 0.42)
@@ -423,9 +610,10 @@ class SingleProbeTest(unittest.TestCase):
         result = gcmd(env)
         env.gcode.commands['PROBE'](result)
         self.assertEqual(env.homing.calls, 3)
+        self.assertEqual(sent_count(env.nozzle_mcu, 'start_prtouch_pres'), 3)
+        self.assertEqual(sent_count(env.nozzle_mcu, 'stop_prtouch_pres'), 3)
         status = env.probe.get_status(0.)
         self.assertAlmostEqual(status['last_probe_position'][2], 0.50)
-        # Retracted between samples by sample_retract_dist.
         lift_zs = [m[0][2] for m in env.toolhead.moves
                    if m[0][2] is not None and m[0][2] > 1.]
         self.assertEqual(len(lift_zs), 2)
@@ -443,6 +631,7 @@ class SingleProbeTest(unittest.TestCase):
         self.assertEqual(env.homing.calls, 3)
         self.assertTrue(any('probe accuracy results' in m
                             for m in result.messages))
+        self.assertEqual(sent_count(env.nozzle_mcu, 'start_prtouch_pres'), 3)
         self.assertEqual(env.remap.acquire_calls, ['hi_probe'])
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
@@ -461,10 +650,112 @@ class SingleProbeTest(unittest.TestCase):
         self.assertEqual([round(r.bed_z, 4) for r in results],
                          [0.4, 0.5, 0.6])
         self.assertEqual(env.homing.calls, 3)
-        # Pins are held once for the whole mesh, not per point.
+        self.assertEqual(sent_count(env.nozzle_mcu, 'start_prtouch_pres'), 3)
         self.assertEqual(env.remap.acquire_calls, ['hi_probe'])
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
+
+
+class SensorSafetyTest(unittest.TestCase):
+    def test_sensor_refuses_start_does_not_move(self):
+        env = make_probe()
+        env.nozzle_mcu.responses['start_prtouch_pres'] = {
+            'oid': 0, 'err': 1, 'expar0': 0, 'expar1': 0}
+        env.homing.script = [0.42]
+        with self.assertRaisesRegex(CommandError, 'not measuring'):
+            env.gcode.commands['PROBE'](gcmd(env))
+        self.assertEqual(env.homing.calls, 0)
+        self.assertEqual(env.toolhead.moves, [])
+        self.assertEqual(sent_count(env.nozzle_mcu, 'start_prtouch_pres'), 1)
+        self.assertEqual(sent_count(env.nozzle_mcu, 'stop_prtouch_pres'), 1)
+        self.assertEqual(env.remap.release_calls, ['hi_probe'])
+        self.assertIsNone(env.remap.owner)
+
+    def test_sensor_no_ack_does_not_move(self):
+        for cmd, mcu_attr, overrides in (
+                ('start_prtouch_pres', 'nozzle_mcu', {}),
+                ('start_prtouch_step', 'main_mcu', {})):
+            with self.subTest(cmd=cmd):
+                env = make_probe(overrides)
+                getattr(env, mcu_attr).responses[cmd] = None
+                env.homing.script = [0.42]
+                with self.assertRaisesRegex(CommandError,
+                                            'not confirm|not measuring'):
+                    env.gcode.commands['PROBE'](gcmd(env))
+                self.assertEqual(env.homing.calls, 0)
+                self.assertEqual(env.remap.release_calls, ['hi_probe'])
+                self.assertIsNone(env.remap.owner)
+
+    def test_sensor_timeout_does_not_move(self):
+        env = make_probe()
+        env.nozzle_mcu.responses['start_prtouch_pres'] = CommandError(
+            "Timeout on wait for 'ack_prtouch' response")
+        env.homing.script = [0.42]
+        with self.assertRaisesRegex(CommandError, 'Timeout'):
+            env.gcode.commands['PROBE'](gcmd(env))
+        self.assertEqual(env.homing.calls, 0)
+        self.assertEqual(env.remap.release_calls, ['hi_probe'])
+
+    def test_missing_trigger_stops_at_probe_minimum_z(self):
+        env = make_probe()
+        env.homing.script = [None]
+        with self.assertRaisesRegex(CommandError, 'No trigger'):
+            env.gcode.commands['PROBE'](gcmd(env))
+        self.assertEqual(env.homing.calls, 1)
+        # Floor is -0.60 (K2 default), not the Hi position_min=-5.
+        self.assertEqual(env.homing.targets, [-0.6])
+        self.assertEqual(env.toolhead.pos[2], -0.6)
+        self.assertEqual(env.remap.release_calls, ['hi_probe'])
+        self.assertIsNone(env.remap.owner)
+
+    def test_probe_travel_limit_caps_descent(self):
+        env = make_probe({'max_probe_travel': 10.0})
+        env.toolhead.pos = [100., 100., 20.]
+        env.homing.script = [None]
+        with self.assertRaisesRegex(CommandError, 'No trigger'):
+            env.gcode.commands['PROBE'](gcmd(env))
+        self.assertEqual(env.homing.targets, [10.0])
+        self.assertGreaterEqual(env.homing.targets[0], 20.0 - 10.0)
+        self.assertEqual(env.remap.release_calls, ['hi_probe'])
+
+    def test_g28_z_descent_uses_probe_floor(self):
+        env = make_probe()
+        env.toolhead.pos = [100., 100., 465.]
+        env.homing.script = [None]
+        result = gcmd(env, 'G28', HOME_ATTEMPT_NUM='1')
+        session = env.probe.start_probe_session(result)
+        with self.assertRaisesRegex(CommandError, 'No trigger'):
+            session.run_probe(result)
+        self.assertAlmostEqual(env.homing.targets[0], -0.6)
+        self.assertEqual(env.remap.release_calls, ['hi_probe'])
+
+    def test_g28_forced_coordinate_bounds_physical_descent(self):
+        env = make_probe()
+        env.toolhead.pos = [100., 100., 200.]
+        result = gcmd(env, 'G28', HOME_ATTEMPT_NUM='1')
+        session = env.probe.start_probe_session(result)
+        # Klipper force-sets Z to 465 after start_probe_session().
+        env.toolhead.pos[2] = 465.
+        env.homing.script = [None]
+        with self.assertRaisesRegex(CommandError, 'No trigger'):
+            session.run_probe(result)
+        # Physical travel is 200 mm to bed plus the 0.6 mm floor.
+        self.assertAlmostEqual(465. - env.homing.targets[0], 200.6)
+        self.assertEqual(env.remap.release_calls, ['hi_probe'])
+
+    def test_g28_trigger_is_checked_in_physical_z(self):
+        env = make_probe()
+        env.toolhead.pos = [100., 100., 200.]
+        result = gcmd(env, 'G28', HOME_ATTEMPT_NUM='1')
+        session = env.probe.start_probe_session(result)
+        env.toolhead.pos[2] = 465.
+        # Bed contact at physical Z=0 is commanded Z=265 after the offset.
+        env.homing.script = [265.]
+        session.run_probe(result)
+        results = session.pull_probed_results()
+        session.end_probe_session()
+        self.assertEqual(len(results), 1)
+        self.assertEqual(env.remap.release_calls, ['hi_probe'])
 
 
 class BadReadingTest(unittest.TestCase):
@@ -474,11 +765,9 @@ class BadReadingTest(unittest.TestCase):
         env.homing.script = [0.4, 0.6, 0.5]
         with self.assertRaisesRegex(CommandError, 'exceed'):
             env.gcode.commands['PROBE'](gcmd(env))
-        # Stopped after the second sample; the third was never probed.
         self.assertEqual(env.homing.calls, 2)
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
-        # Real G-code dispatch sends this after a command error.
         env.printer.send_event('gcode:command_error')
         self.assertIsNone(env.remap.owner)
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
@@ -491,26 +780,17 @@ class BadReadingTest(unittest.TestCase):
             env.gcode.commands['PROBE'](gcmd(env))
         self.assertEqual(env.homing.calls, 0)
         self.assertEqual(env.toolhead.moves, [])
+        self.assertEqual(sent_count(env.nozzle_mcu, 'stop_prtouch_pres'), 1)
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
 
-    def test_trigger_above_early_limit_is_rejected(self):
-        env = make_probe({'max_trigger_z': 1.0})
-        env.homing.script = [2.0]
+    def test_trigger_above_default_early_limit_is_rejected(self):
+        env = make_probe()
+        env.homing.script = [1.0]
         with self.assertRaisesRegex(CommandError, 'early-trigger limit'):
             env.gcode.commands['PROBE'](gcmd(env))
         self.assertEqual(env.homing.calls, 1)
-        self.assertEqual(env.probe.mcu_probe.homing_helper.results, [])
-        self.assertEqual(env.remap.release_calls, ['hi_probe'])
-        self.assertIsNone(env.remap.owner)
-
-    def test_missing_trigger_stops_and_releases(self):
-        env = make_probe()
-        env.homing.script = [None]
-        with self.assertRaisesRegex(CommandError, 'No trigger'):
-            env.gcode.commands['PROBE'](gcmd(env))
-        self.assertEqual(env.homing.calls, 1)
-        self.assertEqual(env.toolhead.pos[2], 0.)
+        self.assertEqual(env.probe.mcu_probe._results, [])
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
 
@@ -523,6 +803,7 @@ class BadReadingTest(unittest.TestCase):
             session.run_probe(gcmd(env, 'BED_MESH_CALIBRATE'))
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
+        self.assertIn('stop_prtouch_step', env.main_mcu.sent_names())
 
     def test_shared_pins_busy_refuses_probe(self):
         env = make_probe()
@@ -532,6 +813,7 @@ class BadReadingTest(unittest.TestCase):
         self.assertEqual(env.homing.calls, 0)
         self.assertEqual(env.remap.release_calls, [])
         self.assertEqual(env.remap.owner, 'other')
+        self.assertEqual(env.nozzle_mcu.sent, [])
 
 
 if __name__ == '__main__':
