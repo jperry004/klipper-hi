@@ -23,6 +23,7 @@ import zlib
 
 import msgproto  # Klipper's own message format (klipper/klippy)
 
+from . import DICTS_DIR
 from .traffic import board_command_rule
 
 # Commands real firmware still runs while shut down (DECL_COMMAND_FLAGS
@@ -321,6 +322,17 @@ class Buttons:
             self.send(now)
 
 
+def hi_log_move_count(name):
+    """The move count the Hi log shows for a board, kept in its stand-in
+    list (a real board's dictionary doesn't say it)."""
+    path = os.path.join(DICTS_DIR, name + '.json')
+    try:
+        with open(path) as f:
+            return json.load(f).get('fake_hi_move_count', STAND_IN_MOVE_COUNT)
+    except (OSError, ValueError):
+        return STAND_IN_MOVE_COUNT
+
+
 class FakeBoard:
     def __init__(self, name, dict_path, machine, traffic):
         self.name = name
@@ -333,7 +345,7 @@ class FakeBoard:
         # A real board's dictionary doesn't say this; the Hi log numbers
         # are kept in the stand-in lists
         self.dict_move_count = info.get('fake_hi_move_count',
-                                        STAND_IN_MOVE_COUNT)
+                                        hi_log_move_count(name))
         self.parser = msgproto.MessageParser(warn_prefix="fake %s: " % name)
         self.parser.process_identify(raw, decompress=False)
         self.zdict = zlib.compress(raw)

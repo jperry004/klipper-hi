@@ -50,13 +50,14 @@ Every Hi value says where it came from in the code:
 
 The fake never uses a `hi_*` driver, so one misunderstanding can't end up in both.
 
-## Board command lists: stand-ins for now
+## Board command lists
+By default the fake uses the Hi's real lists in `board_lists/` (read from a Hi, HARDWARE.md) for `mcu`, `nozzle_mcu` and `bed_mcu`. Only `rpi` (the host board, built from this repo's Klipper) still uses a stand-in in `dicts/`. The move slots each board reports come from the Hi's `klippy.log` (kept in the stand-ins). `--dicts DIR` uses the lists in DIR instead.
 
-`dicts/*.json` are **stand-ins**, marked as such inside. Commands come from Klipper d7cea5bb's own build for stm32f103 (main and nozzle board), stm32f072 (bed board) and linux (host board), plus the K2 probe commands. Each board's constants (clock, chip, reserved pins) and free move slots come from the Hi's `klippy.log`. `dicts/make_stand_in.py` makes them again.
+The stand-ins in `dicts/*.json` are kept for tests and are marked as such inside: commands from Klipper d7cea5bb's own builds plus the K2 probe commands, with the Hi log's board constants. `dicts/make_stand_in.py` makes them again. A pass on stand-in lists is logic only.
 
-**A pass on stand-in lists is logic only. It doesn't count for SPEC section 7.**
+**What the real lists showed (2026-12-25):** the new Klipper connects to all three boards, homes, heats, probes and runs the motors, and all 11 scenarios behave as they should. Two Hi config parts can't load as they are: `[lis2dw]` (the boards only have the old accelerometer commands: "MCU Protocol error") and `[temperature_sensor mcu_temp]` (already known). The boards have no hardware PWM commands, so no pin may use `hardware_pwm: True`.
 
-To use the real lists, save each board's data dictionary (the JSON a board sends for `identify`) as `<board>.json` in a folder under `private/`, and pass `--dicts private/<folder>`. Nothing else changes. The fake reads the old single-value `analog_in_state` that the Hi's boards send (Hi log) as well as the new one.
+The fake reads the old single-value `analog_in_state` that the Hi's boards send (Hi log) as well as the new one.
 
 ## What it can't do yet
 - **The Hi's own Z-up, pin swap and probe commands.** The real boards have Creality commands (`config_z_align`, `query_z_align`, `query_ioRemap` and the prtouch ones) whose formats are in `z_align.py` / `io_remap.py`, not in this repo. Until their formats are known the fake models: top switches PB15/PB14 as plain end stops, and the swap line (nozzle board PA15, seen on the main board as `!PC7`) driven both by the X home switch (nozzle board PB0) and by the probe once the K2 `start_prtouch_pres` / `stop_prtouch_pres` commands arm it. Y homes on `^PB13` (Hi file). The stall pins PA8/PA6 only show a motor fault, or a stall against the frame in stall mode 1. The Hi itself homes Z with `z_align` (Hi file), so the fake's Z wiring is a guess. Reading pressure or step buffers back (`read_prtouch_*`, `cont_prtouch_step`) fails on purpose: there's no Hi data to answer with.

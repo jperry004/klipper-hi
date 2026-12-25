@@ -11,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 
-from . import DICTS_DIR, FAKE_HI_DIR
+from . import DICTS_DIR, dict_path, FAKE_HI_DIR
 from .config import Config
 from .machine import CUTTER_X, TRAVEL, Z_TOP
 
@@ -97,7 +97,7 @@ def check(config_path, gcode_path, dicts_dir=DICTS_DIR, allow_cutter=False,
                 '-o', os.path.join(work, 'out.serial'),
                 '-l', os.path.join(work, 'klippy.log')]
         for name in cfg.mcu_names():
-            path = os.path.join(dicts_dir, name + '.json')
+            path = dict_path(dicts_dir, name)
             if not os.path.exists(path):
                 raise ValueError("no command list for board %r (looked for"
                                  " %s)" % (name, path))
