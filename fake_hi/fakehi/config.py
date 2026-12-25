@@ -8,6 +8,7 @@ import io
 import os
 import re
 import shutil
+import tempfile
 
 # Hi file (printer.cfg) / HARDWARE.md: the X/Y motor RS-485 line
 MOTOR_SERIAL = '/dev/ttyS5'
@@ -93,6 +94,12 @@ def copy_for_fake(cfg_path, out_dir, ports, motor_port):
     Returns the path of the copied main config file."""
     src_dir = os.path.dirname(os.path.abspath(cfg_path))
     dst_dir = os.path.join(out_dir, 'config')
+    out_real = os.path.realpath(out_dir)
+    if (out_real + os.sep).startswith(os.path.realpath(src_dir) + os.sep) \
+            or os.path.realpath(src_dir) == os.path.realpath(
+                tempfile.gettempdir()):
+        raise ValueError("put the config in a folder of its own: the fake"
+                         " copies the whole folder (%s)" % (src_dir,))
     shutil.copytree(src_dir, dst_dir, ignore=shutil.ignore_patterns(
         '*.log', '*.serial', '__pycache__'))
     for path in glob.glob(os.path.join(dst_dir, '**', '*.cfg'),

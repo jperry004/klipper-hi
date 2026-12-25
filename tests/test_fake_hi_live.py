@@ -82,6 +82,24 @@ class LiveTest(unittest.TestCase):
         self.assertTrue(any('X driven past its end of travel' in r
                             for r in report['broken_rules']), report)
 
+    def test_accelerometer_needs_old_board_commands(self):
+        # Real board lists (board_lists/): nozzle_mcu only has the old
+        # config_lis2dw / query_lis2dw, so the new Klipper's [lis2dw]
+        # (Hi file pins) can't talk to it. A finding for agent 4.
+        # In its own folder: the fake copies the config's whole folder
+        cfg = os.path.join(tempfile.mkdtemp(), 'printer.cfg')
+        with open(cfg, 'w') as f:
+            f.write(open(CFG).read() + """
+[lis2dw x]
+cs_pin: nozzle_mcu:PA4
+spi_software_sclk_pin: nozzle_mcu:PA5
+spi_software_mosi_pin: nozzle_mcu:PA7
+spi_software_miso_pin: nozzle_mcu:PA6
+""")
+        report, _ = run('normal', cfg, HOME_Z, log=quiet)
+        self.assertFalse(report['passed'])
+        self.assertIn('MCU Protocol error', report['klipper_errors'][0])
+
     def test_heater_cold_stops_safely(self):
         report, _ = run('heater_cold', CFG, HOME_Z, log=quiet)
         self.assertTrue(report['passed'], report)

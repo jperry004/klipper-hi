@@ -7,7 +7,7 @@ import select
 import threading
 import time
 
-from . import DICTS_DIR
+from . import DICTS_DIR, dict_path
 from .board import FakeBoard
 from .machine import Machine
 from .motors import MotorBus
@@ -26,7 +26,7 @@ class FakeHi:
         self.boards = {}
         self.stand_in = []
         for name in cfg.mcu_names():
-            path = os.path.join(dicts_dir, name + '.json')
+            path = dict_path(dicts_dir, name)
             if not os.path.exists(path):
                 raise ValueError("no command list for board %r (looked for"
                                  " %s)" % (name, path))

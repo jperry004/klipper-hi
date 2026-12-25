@@ -402,5 +402,20 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(cfg.get('printer', 'kinematics'), 'cartesian')
 
 
+class BoardListTest(unittest.TestCase):
+    def test_real_board_lists_win_over_stand_ins(self):
+        # HARDWARE.md: board_lists/ holds the Hi's real lists; rpi has none
+        from fakehi import DICTS_DIR, dict_path
+        for name in ('mcu', 'nozzle_mcu', 'bed_mcu'):
+            self.assertIn('board_lists', dict_path(DICTS_DIR, name))
+        self.assertIn(os.path.join('fake_hi', 'dicts'),
+                      dict_path(DICTS_DIR, 'rpi'))
+        # an explicit folder is used as given
+        self.assertEqual(dict_path('/x', 'mcu'), os.path.join('/x', 'mcu.json'))
+        # the Hi log's move count still applies to a real list
+        from fakehi.board import hi_log_move_count
+        self.assertEqual(hi_log_move_count('mcu'), 3381)
+
+
 if __name__ == '__main__':
     unittest.main()
