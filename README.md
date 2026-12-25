@@ -6,6 +6,9 @@ Mainline Klipper for the Creality Hi.
 
 - [SPEC.md](SPEC.md): what we are building, and how the work is split
 - [HARDWARE.md](HARDWARE.md): boards, pins and motor details
+- [INTERFACES.md](INTERFACES.md): how the parts talk to each other
+- [AGENTS.md](AGENTS.md): rules for anyone, or any AI agent, working on this
+- `klipper/`: Klipper `d7cea5bb`, without its board firmware. Only change so far: board resets are blocked, because they lock up the Hi.
 
 Not affiliated with Creality or the Klipper project. Creality's closed files are not included and will not be.
 

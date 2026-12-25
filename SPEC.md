@@ -1,6 +1,6 @@
 # Spec: new Klipper for the Creality Hi
 
-2026-12-25. Status: spec only. No code yet, never run on a printer.
+2026-12-25. Status: setup done. The five parts are not built yet. Never run on a printer.
 Pins, addresses and motor values are in `HARDWARE.md`.
 
 ## 1. Goal
@@ -92,17 +92,19 @@ Until the lists arrive, agents can work with stand-in lists made from Klipper's 
 
 **One agent sets up, five work at the same time, one joins it together.**
 
-### First: setup (one agent)
-Adds the base Klipper with the reset change, the folders below, cleaned Hi data from section 5, and the agreed interfaces. The others start only when this is merged.
+### First: setup (done)
+Base Klipper with resets blocked, `AGENTS.md` (rules) and `INTERFACES.md`. The cleaned Hi data from section 5 is still missing.
 
 ### Then: five side by side
+
+The `hi_*` files live in `klipper/klippy/extras/`.
 
 | Agent | Builds | Owns only | Done when |
 |---|---|---|---|
 | **1. Fake Hi** | Live fake, fast file check, Hi computer check | `fake_hi/` | Plain Klipper connects to all 3 boards, reads temperatures and moves Z; every failure in section 4 can be triggered |
-| **2. Motors** | X/Y motor module | `extras/hi_motor*`, its tests | Wake, home, fault stop and "no answer" all behave; tests prove function `07` is never sent |
-| **3. Probe** | Nozzle probe and bed mesh | `extras/hi_probe*`, its tests | Single probe, repeat probe and mesh work; every bad reading stops the move |
-| **4. Config** | Config, macros, Z-up homing, pin swap | `config/`, `extras/hi_z_align*`, `extras/hi_io_remap*`, their tests | Config loads; all macros run; real sliced gcode passes the fast file check |
+| **2. Motors** | X/Y motor module | `hi_motor*`, its tests | Wake, home, fault stop and "no answer" all behave; tests prove function `07` is never sent |
+| **3. Probe** | Nozzle probe and bed mesh | `hi_probe*`, its tests | Single probe, repeat probe and mesh work; every bad reading stops the move |
+| **4. Config** | Config, macros, Z-up homing, pin swap | `config/`, `hi_z_align*`, `hi_io_remap*`, their tests | Config loads; all macros run; real sliced gcode passes the fast file check |
 | **5. Switch** | Switch script, install package, undo | `install/` | On a copy of the Hi's files: stock → new → stock leaves every stock file identical |
 
 ### Last: joining (one agent)
@@ -117,12 +119,8 @@ Merges all five, runs everything in section 7, and fixes what breaks between par
 - Every value about the Hi says where it came from: Hi file, Hi log, or K2 code.
 - "Done" means the tests ran and passed, with the output shown.
 
-### Interfaces to fix at setup
-- **Motors:** wake; arm and disarm stall homing for one axis; read status; clear fault; "fault happened" signal.
-- **Probe:** acts as a normal Klipper probe, so bed mesh works unchanged.
-- **Z-up homing:** one command, which leaves Z homed at the top.
-- **Pin swap:** take and give back the shared pins; only one user at a time.
-- **Fake Hi:** start with a named situation (such as `normal` or `x_fault`), then report positions, temperatures and any broken rule.
+### Interfaces
+See `INTERFACES.md`.
 
 ## 7. Before it goes on a printer
 
