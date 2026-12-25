@@ -170,6 +170,25 @@ class MotorBusTest(unittest.TestCase):
         r = h.send("query_gpio_status oid=0 gpio_pin=PB9")
         self.assertEqual(r[0]['status'], 0)
 
+    def test_buttons_report_a_stall_pin_change(self):
+        machine, bus, traffic = make()
+        b = board('mcu', machine, traffic)
+        h = FakeHost(b)
+        h.send("allocate_oids count=1")
+        h.send("config_buttons oid=0 button_count=1")
+        h.send("buttons_add oid=0 pos=0 pin=PA8 pull_up=0")
+        now = b.clock()
+        h.send("buttons_query oid=0 clock=%d rest_ticks=%d retransmit_count=5"
+               " invert=0" % (now & 0xffffffff, int(b.freq * 0.001)))
+        bus.fault('x')  # a faulted motor raises its stall pin (assumption)
+        t = time.monotonic()
+        for i in range(10):
+            b.poll(t + i * 0.001)
+        r = [m for m in h.read() if m['#name'] == 'buttons_state']
+        self.assertEqual(r[0]['state'], b'\x01')
+        h.send("buttons_ack oid=0 count=1")
+        self.assertEqual(b.objs[0].reports, [])
+
     def test_no_wake(self):
         machine, bus, traffic = make('motor_no_wake')
         c = BusClient(bus)

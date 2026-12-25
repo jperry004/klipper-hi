@@ -268,6 +268,59 @@ class AnalogIn:
                 self.data = bytearray()
 
 
+class Buttons:
+    """Input pins reported on change, like Klipper's src/buttons.c."""
+    def __init__(self, board, oid, count):
+        self.board = board
+        self.oid = oid
+        self.pins = []
+        self.rest = 0
+        self.next_check = None
+
+    def query(self, p):
+        self.next_check = self.board.ext(p['clock'])
+        self.rest = p['rest_ticks']
+        self.pressed = self.last = p['invert']
+        self.ack_count = 0
+        self.reports = []
+        self.retransmit_ticks = max(p['retransmit_count'], 1) * self.rest
+        self.last_send = None
+        if not self.rest:
+            self.next_check = None
+
+    def ack(self, count):
+        self.ack_count = (self.ack_count + count) & 0xff
+        self.reports = self.reports[count:]
+
+    def send(self, now):
+        self.last_send = now
+        self.board.send('buttons_state', oid=self.oid,
+                        ack_count=self.ack_count, state=bytes(self.reports))
+
+    def poll(self, now):
+        if self.next_check is None:
+            return
+        while now >= self.next_check:
+            status = 0
+            for i, pin in enumerate(self.pins):
+                if self.board.machine.read_pin(self.board.name, pin):
+                    status |= 1 << i
+            diff = status ^ self.pressed
+            if diff:
+                debounced = ~(status ^ self.last) & 0xff
+                if diff & debounced:
+                    self.pressed = (self.pressed & ~debounced) | (
+                        status & debounced)
+                    if len(self.reports) < 8:
+                        self.reports.append(self.pressed & 0xff)
+                        self.send(now)
+            self.last = status
+            self.next_check += self.rest
+        if (self.reports and self.last_send is not None
+                and now - self.last_send > self.retransmit_ticks):
+            self.send(now)
+
+
 class FakeBoard:
     def __init__(self, name, dict_path, machine, traffic):
         self.name = name
@@ -355,7 +408,7 @@ class FakeBoard:
             'config_buttons': self.cmd_config_buttons,
             'buttons_add': self.cmd_buttons_add,
             'buttons_query': self.cmd_buttons_query,
-            'buttons_ack': lambda p: None,
+            'buttons_ack': self.cmd_buttons_ack,
             # K2 pin read (stand-in list only, K2 code)
             'query_gpio_status': self.cmd_query_gpio_status,
             # K2 probe commands (stand-in list only, K2 code)
@@ -749,18 +802,26 @@ class FakeBoard:
                                           p['read'])
         self.send('tmcuart_response', oid=p['oid'], read=reply)
 
-    # ---- buttons (inputs that never change in the fake)
+    # ---- buttons (input pins reported when they change)
     def cmd_config_buttons(self, p):
-        self.add_obj(p['oid'], ('buttons', []))
+        self.add_obj(p['oid'], Buttons(self, p['oid'], p['button_count']),
+                     timed=True)
 
     def cmd_buttons_add(self, p):
-        o = self.objs.get(p['oid'])
-        if isinstance(o, tuple) and o[0] == 'buttons':
-            o[1].append(p['pin'])
+        b = self.obj(p['oid'], Buttons)
+        if b:
+            b.pins.append(p['pin'])
             self.machine.config_input(self.name, p['pin'])
 
     def cmd_buttons_query(self, p):
-        pass
+        b = self.obj(p['oid'], Buttons)
+        if b:
+            b.query(p)
+
+    def cmd_buttons_ack(self, p):
+        b = self.obj(p['oid'], Buttons)
+        if b:
+            b.ack(p['count'])
 
     # ---- K2 pin read (stand-in list only; K2 code, unproven on Hi)
     def cmd_query_gpio_status(self, p):
