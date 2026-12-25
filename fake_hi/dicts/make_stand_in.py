@@ -76,9 +76,15 @@ HI_CONSTANTS = {
             4086),
 }
 
+# Creality's pin read, used by the K2 motor wake (K2 code:
+# K2-OpenKlipper 97d9eca klippy/extras/k2_motor_bus.py). Unproven on the Hi.
+K2_GPIO_COMMANDS = ["query_gpio_status oid=%c gpio_pin=%c"]
+K2_GPIO_RESPONSES = ["gpio_status oid=%c status=%c"]
+
 # name: (build, chip in HARDWARE.md, extra commands, extra responses)
 BOARDS = {
-    'mcu': ('f103', 'gd32f303xe', K2_STEP_COMMANDS, K2_STEP_RESPONSES),
+    'mcu': ('f103', 'gd32f303xe', K2_STEP_COMMANDS + K2_GPIO_COMMANDS,
+            K2_STEP_RESPONSES + K2_GPIO_RESPONSES),
     'nozzle_mcu': ('f103', 'gd32f303xb', K2_PRES_COMMANDS, K2_PRES_RESPONSES),
     'bed_mcu': ('f072', 'gd32e230x8', [], []),
     'rpi': ('linux', 'Allwinner T113 host', [], []),
@@ -113,7 +119,8 @@ def main():
             " Constants and move count from the Hi's klippy.log. A pass on"
             " this list is logic only (SPEC section 4/7)."
             % (build_mcu, chip,
-               ", plus the K2 probe commands" if cmds else ""))
+               ", plus K2 commands (%s)" % (", ".join(
+                   sorted({c.split()[0] for c in cmds})),) if cmds else ""))
         path = os.path.join(out_dir, name + '.json')
         with open(path, 'w') as f:
             json.dump(d, f, indent=1, sort_keys=True)

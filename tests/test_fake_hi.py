@@ -65,6 +65,13 @@ class BusClient:
         return out
 
 
+def wake(machine, client):
+    # Hold Y's dir line high, as the Hi does (motor_control.cfg), so the
+    # motors take 0x81 and 0x82
+    machine.set_level('mcu', 'PB7', 1)
+    return client.send(0xff, [0, 0x0e, 1])
+
+
 class ScenarioNamesTest(unittest.TestCase):
     def test_all_interface_scenarios_exist(self):
         self.assertEqual(sorted(SCENARIOS), sorted(INTERFACE_SCENARIOS))
@@ -91,7 +98,7 @@ class MotorBusTest(unittest.TestCase):
         machine, bus, traffic = make('x_fault')
         c = BusClient(bus)
         self.assertEqual(c.send(0x81, [0, 0x0e, 2]), b'')  # asleep
-        self.assertEqual(c.send(0xff, [0, 0x0e, 1]), b'')  # wake, no reply
+        self.assertEqual(wake(machine, c), b'')  # wake, no reply
         self.assertEqual(c.send(0x81, [0, 0x0e, 2]),
                          frame(0x81, 0, 0x0e, b'\x81'))
         ok = c.send(0x82, [0, 0x0c, 0x0b])
@@ -116,7 +123,7 @@ class MotorBusTest(unittest.TestCase):
         # Hi log (hi_data/log_excerpts, PR #2): request -> reply
         machine, bus, traffic = make()
         c = BusClient(bus)
-        c.send(0xff, [0, 0x0e, 1])
+        wake(machine, c)
         cases = [
             ('81 00 0e 02', 'f7 81 04 00 0e 81 00'),
             ('82 00 0e 02', 'f7 82 04 00 0e 82 09'),
@@ -140,17 +147,40 @@ class MotorBusTest(unittest.TestCase):
         self.assertEqual(c.send(0x81, [0, 0x0c, 0x0b]).hex(' '),
                          'f7 81 0b 02 0c 00 01 00 00 00 00 00 00 f4')
 
+    def test_address_comes_from_the_pins_at_wake(self):
+        machine, bus, traffic = make()
+        c = BusClient(bus)
+        c.send(0xff, [0, 0x0e, 1])  # pins all low: both take 0x81
+        self.assertEqual(c.send(0x81, [0, 0x0e, 2]), b'')  # collide
+        self.assertEqual(c.send(0x82, [0, 0x0e, 2]), b'')
+        self.assertIn("both motors took address 0x81", traffic.notes[0])
+        wake(machine, c)
+        self.assertEqual(c.send(0x82, [0, 0x0e, 2]),
+                         frame(0x82, 0, 0x0e, b'\x82'))
+
+    def test_gpio_read_back(self):
+        machine, bus, traffic = make()
+        b = board('mcu', machine, traffic)
+        h = FakeHost(b)
+        h.send("allocate_oids count=2")
+        h.send("config_digital_out oid=0 pin=PB7 value=1 default_value=0"
+               " max_duration=0")
+        r = h.send("query_gpio_status oid=0 gpio_pin=PB7")
+        self.assertEqual(r[0]['status'], 1)
+        r = h.send("query_gpio_status oid=0 gpio_pin=PB9")
+        self.assertEqual(r[0]['status'], 0)
+
     def test_no_wake(self):
         machine, bus, traffic = make('motor_no_wake')
         c = BusClient(bus)
-        c.send(0xff, [0, 0x0e, 1])
+        wake(machine, c)
         self.assertEqual(c.send(0x81, [0, 0x0e, 2]), b'')
         self.assertEqual(c.send(0x82, [0, 0x0c, 0x0b]), b'')
 
     def test_no_answer_after_stall_request(self):
         machine, bus, traffic = make('motor_no_answer')
         c = BusClient(bus)
-        c.send(0xff, [0, 0x0e, 1])
+        wake(machine, c)
         self.assertNotEqual(c.send(0x81, [0, 0x0e, 2]), b'')
         self.assertEqual(c.send(0x81, [0, 0x11, 1]), b'')
         self.assertEqual(c.send(0x81, [0, 0x0c, 0x0b]), b'')
@@ -158,7 +188,7 @@ class MotorBusTest(unittest.TestCase):
     def test_stall_homing_triggers_at_the_end_of_travel(self):
         machine, bus, traffic = make()
         c = BusClient(bus)
-        c.send(0xff, [0, 0x0e, 1])
+        wake(machine, c)
         self.assertEqual(c.send(0x81, [0, 0x11, 1]),
                          frame(0x81, 0, 0x11, b'\x01'))
         self.assertFalse(machine.read_pin('mcu', 'PA8'))
@@ -173,7 +203,7 @@ class MotorBusTest(unittest.TestCase):
     def test_forbidden_and_unknown_motor_commands(self):
         machine, bus, traffic = make()
         c = BusClient(bus)
-        c.send(0xff, [0, 0x0e, 1])
+        wake(machine, c)
         self.assertEqual(c.send(0x81, [0, 0x07, 1, 2]), b'')
         c.send(0x82, [0, 0x03])
         c.send(0x81, [0, 0x06, 1, 0x5e, 1, 0])

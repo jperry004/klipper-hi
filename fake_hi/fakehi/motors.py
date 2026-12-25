@@ -45,6 +45,11 @@ FUNC_ADDR = 0x0e
 FUNC_VERSION = 0x0f
 FUNC_STALL = 0x11
 STALL_HOMING, STALL_PRINT = 0x01, 0x02
+# Each motor's step and dir lines on the main board (Hi file). At the wake
+# a motor takes the address 0x81 + dir + 2 * step from their levels (K2
+# docs; it gives X 0x81 and Y 0x82 with the levels in the Hi's
+# motor_control.cfg: X dir !PB9 1, step PB10 0, Y dir PB7 1, step PB8 0).
+MOTOR_LINES = {'x': ('PB10', 'PB9'), 'y': ('PB8', 'PB7')}
 # Factory calibration values (K2 docs): never written
 CALIBRATION_PARAMS = (0x09, 0x0a, 0x19)
 # Speed loop FAL: on the K2 it knocked the motors off the bus (HARDWARE.md)
@@ -104,7 +109,7 @@ class MotorBus:
         self.machine = machine
         self.traffic = traffic
         self.scenario = scenario
-        self.motors = {X_ADDR: Motor('x', X_ADDR), Y_ADDR: Motor('y', Y_ADDR)}
+        self.motors = [Motor('x', X_ADDR), Motor('y', Y_ADDR)]
         master, slave = pty.openpty()
         tty.setraw(slave, termios.TCSANOW)
         os.set_blocking(master, False)
@@ -116,10 +121,26 @@ class MotorBus:
         return self.master
 
     def motor(self, axis):
-        for m in self.motors.values():
+        for m in self.motors:
             if m.axis == axis:
                 return m
         return None
+
+    def wake(self):
+        """Wake broadcast: each motor takes its address from its lines."""
+        for m in self.motors:
+            step, dirp = MOTOR_LINES[m.axis]
+            m.addr = (0x81 + self.machine.pin_level('mcu', dirp)
+                      + 2 * self.machine.pin_level('mcu', step))
+            m.awake = True
+        addrs = [m.addr for m in self.motors]
+        if len(set(addrs)) < len(addrs):
+            self.traffic.note("fake: both motors took address 0x%02x at the"
+                              " wake (step/dir pins not held), their replies"
+                              " collide" % (addrs[0],))
+        elif addrs != [X_ADDR, Y_ADDR]:
+            self.traffic.note("fake: motors took addresses %s at the wake"
+                              % (", ".join("0x%02x" % a for a in addrs),))
 
     # ---- what the machine asks
     def stall_armed(self, axis):
@@ -207,15 +228,15 @@ class MotorBus:
                     self.traffic.note("fake: motors ignored the wake"
                                       " (motor_no_wake)")
                     return
-                for m in self.motors.values():
-                    m.awake = True
+                self.wake()
                 return
             self.traffic.broken("motor broadcast the fake doesn't understand:"
                                 " %s" % (raw.hex(' '),))
             return
-        m = self.motors.get(addr)
-        if m is None:
-            return  # nobody at that address
+        here = [m for m in self.motors if m.addr == addr and m.awake]
+        if len(here) != 1:
+            return  # nobody there, or two motors talking over each other
+        m = here[0]
         now = time.monotonic()
         if not m.awake or not m.answering or now < m.asleep_until:
             return

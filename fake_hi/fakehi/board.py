@@ -95,6 +95,8 @@ class Stepper:
                 self.interval, self.count, self.add = m.interval, m.count, \
                     m.add
                 self.cur_dir = m.dir
+                self.board.machine.set_level(self.board.name, self.dir_pin,
+                                             m.dir)
             t32 = (self.next32 + self.interval) & 0xffffffff
             diff = (t32 - until) & 0xffffffff
             if diff >= 0x80000000:
@@ -354,6 +356,8 @@ class FakeBoard:
             'buttons_add': self.cmd_buttons_add,
             'buttons_query': self.cmd_buttons_query,
             'buttons_ack': lambda p: None,
+            # K2 pin read (stand-in list only, K2 code)
+            'query_gpio_status': self.cmd_query_gpio_status,
             # K2 probe commands (stand-in list only, K2 code)
             'config_prtouch_pres': self.cmd_prtouch_config,
             'start_prtouch_pres': self.cmd_prtouch_pres_start,
@@ -757,6 +761,11 @@ class FakeBoard:
 
     def cmd_buttons_query(self, p):
         pass
+
+    # ---- K2 pin read (stand-in list only; K2 code, unproven on Hi)
+    def cmd_query_gpio_status(self, p):
+        self.send('gpio_status', oid=p['oid'],
+                  status=self.machine.pin_level(self.name, p['gpio_pin']))
 
     # ---- K2 probe commands (stand-in list only; K2 code, unproven on Hi)
     def cmd_prtouch_config(self, p):

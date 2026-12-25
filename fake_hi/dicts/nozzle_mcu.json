@@ -292,7 +292,7 @@
   }
  },
  "fake_hi_move_count": 1383,
- "fake_hi_stand_in": "STAND-IN, not the Hi's real command list. Commands from Klipper d7cea5bb's build for stm32f103xe, standing in for the Hi's gd32f303xb, plus the K2 probe commands. Constants and move count from the Hi's klippy.log. A pass on this list is logic only (SPEC section 4/7).",
+ "fake_hi_stand_in": "STAND-IN, not the Hi's real command list. Commands from Klipper d7cea5bb's build for stm32f103xe, standing in for the Hi's gd32f303xb, plus K2 commands (config_prtouch_apax, config_prtouch_pres, read_prtouch_pres, start_prtouch_apax, start_prtouch_pres, stop_prtouch_apax, stop_prtouch_pres). Constants and move count from the Hi's klippy.log. A pass on this list is logic only (SPEC section 4/7).",
  "license": "GNU GPLv3",
  "responses": {
   "ack_prtouch oid=%c err=%c expar0=%u expar1=%u": 144,

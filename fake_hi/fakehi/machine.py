@@ -123,6 +123,7 @@ class Machine:
         self.probe_offset = 0.
         self.rng = random.Random(789)
         self.outputs = {}
+        self.levels = {}  # last level driven on each output pin
         self.unknown_inputs = set()
         self.tmc_regs = {}
         self.last_poll = None
@@ -217,9 +218,20 @@ class Machine:
 
     def set_output(self, mcu, pin, duty):
         self.outputs[(mcu, pin)] = duty
+        self.levels[(mcu, pin)] = int(duty >= 0.5)
         for h in self.heaters.values():
             if h.out_pin == (mcu, pin):
                 h.duty = duty
+
+    def set_level(self, mcu, pin, level):
+        self.levels[(mcu, pin)] = int(level)
+
+    def pin_level(self, mcu, pin):
+        """Level of a pin as the board would read it back."""
+        key = (mcu, pin)
+        if key in STALL_PINS or key in Z_TOP_PINS or key == PROBE_PIN:
+            return self.read_pin(mcu, pin)
+        return self.levels.get(key, 0)
 
     def board_shutdown(self, name, reason):
         self.shutdowns.append((name, reason))
