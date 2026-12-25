@@ -11,6 +11,7 @@ Read from one Hi's config and `klippy.log` unless marked **K2**. Anything marked
 
 - All at 230400 baud. Also `[mcu rpi]` at /tmp/klipper_host_mcu.
 - Computer: Allwinner T113, 2 cores, Python 3.9.12, glibc 2.29.
+- Every command each board supports is in `board_lists/`, read from a Hi. Use them instead of the fake Hi's stand-ins.
 - Stock Klipper branched from mainline `9b60daf6` (Dec 2022).
 
 ## X/Y motors
