@@ -16,24 +16,9 @@ SKIP = (os.environ.get("FAKE_HI_SKIP_LIVE") == "1"
 
 
 def make_config(text, path, uneven=False):
-    text = text.replace("max_z_velocity: 10", "max_z_velocity: 100")
-    text = text.replace(
-        "endstop_pin: PB15\nposition_endstop: 310\nposition_max: 310\n"
-        "position_min: -5\nhoming_positive_dir: true",
-        "endstop_pin: probe:z_virtual_endstop\nposition_max: 310\n"
-        "position_min: -5")
-    # Hi config stepper_z1 has no endstop_pin; dual Z follows Z via probe.
-    text = text.replace(
-        "[stepper_z1]\n"
-        "# Hi file: step PB6, dir PB5, enable !PA11. HARDWARE.md: top switch PB14.\n"
-        "step_pin: PB6\ndir_pin: PB5\nenable_pin: !PA11\nendstop_pin: PB14\n",
-        "[stepper_z1]\nstep_pin: PB6\ndir_pin: PB5\nenable_pin: !PA11\n")
-    text = text.replace(
-        "[mcu rpi]\n# Hi file: /tmp/klipper_host_mcu\n"
-        "serial: /tmp/klipper_host_mcu",
-        "[mcu rpi]\nserial: /tmp/klipper_host_mcu\nbaud: 115200")
-    samples = 3 if uneven else 1
-    tol = 0.1 if uneven else 0.5
+    # hi_probe refuses fewer than 2 samples or a tolerance over 0.1
+    samples = 3 if uneven else 2
+    tol = 0.1
     retries = 0 if uneven else 5
     text += """
 [hi_io_remap]
@@ -79,7 +64,7 @@ class HiProbeFakeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.d = self.tmp.name
-        self.base = (FAKE_HI / "samples" / "test_printer.cfg").read_text()
+        self.base = (ROOT / "tests" / "probe_fake_printer.cfg").read_text()
         self.cfg = os.path.join(self.d, "printer.cfg")
         make_config(self.base, self.cfg)
         self.uneven_cfg = os.path.join(self.d, "uneven.cfg")

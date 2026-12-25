@@ -26,6 +26,8 @@
 #       Standard Klipper probe keys; Hi 6 config sets z_offset=0, speed=5,
 #       samples=1, samples_result=median, samples_tolerance=0.5,
 #       samples_tolerance_retries=5.
+#       hi_probe refuses samples < 2 or samples_tolerance > 0.1 (see
+#       MIN_SAMPLES), so the Hi's samples/tolerance can't be copied as is.
 #   max_trigger_z
 #       Absolute Z above which a trigger is an early reading. 0.75 mm is the
 #       K2 prtouch_mainline.py probe_arm_below_z default (K2 value; needs a
@@ -69,6 +71,12 @@ DEFAULT_MAX_TRIGGER_Z = 0.75
 DEFAULT_PROBE_MINIMUM_Z = -0.60
 # K2 prtouch cfg.py max_dis_bef_g28 default (K2 value).
 DEFAULT_MAX_PROBE_TRAVEL = 10.0
+# Not a Hi value: the least checking that stops an uneven nozzle reading.
+# The Hi's own samples=1 / samples_tolerance=0.5 accept touches 0.4 mm off
+# (fake Hi probe_uneven, PR #3 review); samples=2 with Klipper's default
+# samples_tolerance=0.1 stops them on the fake. Owner to confirm.
+MIN_SAMPLES = 2
+MAX_SAMPLES_TOLERANCE = 0.1
 
 
 class _ProbeSessionGuard:
@@ -434,6 +442,17 @@ class HiProbeEndstopWrapper:
             self._safe_release()
 
 
+def _check_sample_settings(config, param_helper):
+    """Refuse settings that let an uneven nozzle reading through."""
+    if (param_helper.sample_count < MIN_SAMPLES
+            or param_helper.samples_tolerance > MAX_SAMPLES_TOLERANCE):
+        raise config.error(
+            "hi_probe: set samples to at least %d and samples_tolerance to"
+            " at most %.2f, so an uneven nozzle reading stops the probe"
+            " (the Hi's own samples: 1 and samples_tolerance: 0.5 let a"
+            " 0.4 mm error through)" % (MIN_SAMPLES, MAX_SAMPLES_TOLERANCE))
+
+
 class HiProbe:
     """PrinterProbe-compatible probe facade for the Creality Hi."""
 
@@ -441,6 +460,7 @@ class HiProbe:
         self.printer = config.get_printer()
         self.probe_offsets = probe_helpers.ProbeOffsetsHelper(config)
         self.param_helper = probe_helpers.ProbeParameterHelper(config)
+        _check_sample_settings(config, self.param_helper)
         self.mcu_probe = HiProbeEndstopWrapper(
             config, self.probe_offsets, self.param_helper)
         self.probe_session = probe_helpers.SampleAveragingHelper(
