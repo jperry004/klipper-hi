@@ -27,7 +27,7 @@ TEST_CFG = FAKE_HI / "samples" / "test_printer.cfg"
 INTERFACE_SCENARIOS = [
     'normal', 'motor_no_wake', 'motor_no_answer', 'x_fault',
     'endstop_never', 'endstop_already', 'probe_early', 'probe_never',
-    'probe_uneven', 'board_lost', 'heater_cold']
+    'probe_uneven', 'board_lost', 'heater_cold', 'z_switch_dead']
 
 
 def make(scenario='normal'):
@@ -415,6 +415,90 @@ class BoardListTest(unittest.TestCase):
         # the Hi log's move count still applies to a real list
         from fakehi.board import hi_log_move_count
         self.assertEqual(hi_log_move_count('mcu'), 3381)
+
+
+class ZAlignTest(unittest.TestCase):
+    """Creality's board-side Z homing, on the Hi's real main board list."""
+    def run_up(self, scenario, start_z=300., limit=12000):
+        from fakehi import dict_path
+        machine, _, traffic = make(scenario)
+        b = FakeBoard('mcu', dict_path(DICTS_DIR, 'mcu'), machine, traffic)
+        machine.boards['mcu'] = b
+        sent = []
+        b.send = lambda name, **p: sent.append((name, p))
+        b.cmd_allocate_oids({'count': 10})
+        machine.pos['z'] = machine.pos['z1'] = start_z
+        b.cmd_config_z_align({'oid': 6})
+        # Hi file [z_align]: Z step PB4 dir PA5, Z1 step PB6 dir PB5,
+        # switches PB15 / PB14, zd_up 0, zes_untrig 0
+        for i, (st, d, sw) in enumerate((('PB4', 'PA5', 'PB15'),
+                                          ('PB6', 'PB5', 'PB14'))):
+            b.cmd_z_align_add({'oid': 6, 'z_indx': i, 'zs_pin': st,
+                               'zd_pin': d, 'zd_up': 0, 'zes_pin': sw,
+                               'zes_untrig': 0})
+        # Hi log: quickSpeed 7500 ticks, risingDist 12000 steps, filter 10
+        now = b.clock()
+        b.cmd_query_z_align({'oid': 6, 'enable': 1, 'quickSpeed': 7500,
+                             'slowSpeed': 30000, 'risingDist': limit,
+                             'filterCnt': 10})
+        z = b.objs[6]
+        for i in range(100):
+            now += 7500 * 1000
+            z.poll(now)
+        return machine, traffic, sent
+
+    def test_both_switches_found(self):
+        machine, traffic, sent = self.run_up('normal', start_z=300.)
+        self.assertEqual(sent[0], ('z_align_status',
+                                   {'oid': 6, 'flag': 0, 'deltaError1': 0}))
+        self.assertEqual(sent[-1][1]['flag'], 1)
+        self.assertAlmostEqual(machine.pos['z'], 310., delta=.02)  # filterCnt steps past
+        self.assertAlmostEqual(machine.pos['z1'], 310., delta=.02)  # filterCnt steps past
+        self.assertEqual(traffic.broken_rules, [])
+
+    def test_dead_switches_stop_after_rising_dist(self):
+        # Both dead: each motor stops after 12000 steps (15 mm), short of
+        # the frame when it starts low enough
+        machine, traffic, sent = self.run_up('endstop_never', start_z=200.)
+        self.assertEqual(sent[-1][1]['flag'], 2)
+        self.assertAlmostEqual(machine.pos['z'], 215., delta=.01)
+        self.assertEqual(traffic.broken_rules, [])
+        # One dead: the working side stops at its switch, the other at 15 mm
+        machine, traffic, sent = self.run_up('z_switch_dead', start_z=300.)
+        self.assertEqual(sent[-1][1]['flag'], 2)
+        self.assertAlmostEqual(machine.pos['z'], 310., delta=.02)  # filterCnt steps past
+        # it would go to 315; the frame stops it at 312 (broken rule)
+        self.assertAlmostEqual(machine.pos['z1'], 312., delta=.01)
+        self.assertTrue(any('past the top' in r
+                            for r in traffic.broken_rules))
+
+
+class ZAlignWireTest(unittest.TestCase):
+    def test_z_align_over_the_wire(self):
+        # The commands as the stock Hi sends them (Hi log), encoded with
+        # the Hi's real main board list
+        from fakehi import dict_path
+        machine, _, traffic = make()
+        b = FakeBoard('mcu', dict_path(DICTS_DIR, 'mcu'), machine, traffic)
+        machine.boards['mcu'] = b
+        machine.pos['z'] = machine.pos['z1'] = 305.
+        h = FakeHost(b)
+        h.send("allocate_oids count=8")
+        h.send("config_z_align_up oid=6")
+        h.send("config_z_align_up_add oid=6 z_indx=0 zs_pin=PB4 zd_pin=PA5"
+               " zd_up=0 zes_pin=PB15 zes_untrig=0")
+        h.send("config_z_align_up_add oid=6 z_indx=1 zs_pin=PB6 zd_pin=PB5"
+               " zd_up=0 zes_pin=PB14 zes_untrig=0")
+        r = h.send("query_z_align_up oid=6 enable=1 quickSpeed=7500"
+                   " slowSpeed=30000 risingDist=12000 filterCnt=10")
+        self.assertEqual([m['flag'] for m in r], [0])
+        t = time.monotonic()
+        for i in range(400):
+            b.poll(t + i * 0.01)
+        r = [m for m in h.read() if m['#name'] == 'z_align_status']
+        self.assertEqual(r[-1]['flag'], 1)
+        self.assertAlmostEqual(machine.pos['z'], 310., delta=.02)
+        self.assertEqual(traffic.broken_rules, [])
 
 
 if __name__ == '__main__':

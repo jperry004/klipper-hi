@@ -337,6 +337,8 @@ class Machine:
             return False
         if sc == 'endstop_already':
             return True
+        if sc == 'z_switch_dead' and axis == 'z1':
+            return False
         if axis in TRAVEL:
             # Home switches at the low end of travel (Hi file: X homes to
             # -19, Y to -7)

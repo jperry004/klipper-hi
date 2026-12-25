@@ -11,6 +11,8 @@ SCENARIOS = {
                " 10 mm of X travel (outside stall mode 1), and stops"
                " following its steps",
     'endstop_never': "no X/Y home switch or top Z switch ever triggers",
+    'z_switch_dead': "the top switch of the second Z motor (z1, PB14)"
+                     " never triggers; the other works",
     'endstop_already': "every X/Y home switch and top Z switch is"
                        " triggered from the start",
     'probe_early': "the nozzle probe triggers 1.5 mm above the bed",

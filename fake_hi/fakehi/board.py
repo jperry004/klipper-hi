@@ -333,6 +333,95 @@ def hi_log_move_count(name):
         return STAND_IN_MOVE_COUNT
 
 
+class ZAlign:
+    """Creality's board-side Z homing to the top switches (z_align and
+    z_align_up objects). Formats: the Hi's real board lists. What it does
+    is worked out from the Hi log (hi_data/log_excerpts/home.txt), so parts
+    are ASSUMED and marked:
+    - Each motor listed with *_add steps towards its switch (dir level =
+      not zd_up, Hi file: "level that moves away from the switch") every
+      quickSpeed board ticks, until its switch (zes_pin, level != zes_untrig)
+      reads triggered filterCnt times in a row.
+    - A motor stops after risingDist steps at most (Hi log: 12000 steps =
+      the Hi file's safe_rising_dist 15 mm).
+    - Reply z_align_status flag=0 at the start, then flag=1 with
+      deltaError1 = steps of the first motor minus the second when both
+      found their switch (Hi log). ASSUMED: flag=2 when a motor used up
+      risingDist without its switch. slowSpeed is not modelled."""
+    FLAG_RUNNING, FLAG_DONE, FLAG_NOT_FOUND = 0, 1, 2
+
+    def __init__(self, board, oid):
+        self.board = board
+        self.oid = oid
+        self.motors = {}
+        self.running = False
+
+    def add(self, p):
+        m = self.board.machine
+        self.motors[p['z_indx']] = {
+            'axis': m.attach_stepper(self.board.name, p['zs_pin'],
+                                     p['zd_pin']),
+            'dir_pin': p['zd_pin'], 'up_level': int(not p['zd_up']),
+            'switch': p['zes_pin'], 'untrig': p['zes_untrig'],
+            'steps': 0, 'hits': 0, 'done': False}
+        m.config_input(self.board.name, p['zes_pin'])
+
+    def start(self, p, now):
+        if not p['enable']:
+            self.running = False
+            return
+        self.interval = max(int(p['quickSpeed']), 1)
+        self.limit = int(p['risingDist'])
+        self.filter = max(int(p['filterCnt']), 1)
+        self.next_step = now + self.interval
+        for mo in self.motors.values():
+            mo.update(steps=0, hits=0, done=False)
+            self.board.machine.set_level(self.board.name, mo['dir_pin'],
+                                         mo['up_level'])
+        self.running = True
+        self.board.send('z_align_status', oid=self.oid,
+                        flag=self.FLAG_RUNNING, deltaError1=0)
+
+    def poll(self, now):
+        if not self.running:
+            return
+        m = self.board.machine
+        while self.running and self.next_step <= now:
+            t = self.board.real_time(self.next_step)
+            for mo in self.motors.values():
+                if mo['done']:
+                    continue
+                level = m.read_pin(self.board.name, mo['switch'])
+                if int(bool(level)) != mo['untrig']:
+                    mo['hits'] += 1
+                    if mo['hits'] >= self.filter:
+                        mo['done'] = 'found'
+                        continue
+                else:
+                    mo['hits'] = 0
+                if mo['steps'] >= self.limit:
+                    mo['done'] = 'limit'
+                    continue
+                if mo['axis'] is not None:
+                    mo['axis'].step(mo['up_level'], t)
+                mo['steps'] += 1
+            self.next_step += self.interval
+            if all(mo['done'] for mo in self.motors.values()):
+                self.finish()
+
+    def finish(self):
+        self.running = False
+        motors = [self.motors[k] for k in sorted(self.motors)]
+        if any(mo['done'] != 'found' for mo in motors):
+            flag, delta = self.FLAG_NOT_FOUND, 0
+        else:
+            flag = self.FLAG_DONE
+            delta = (motors[0]['steps'] - motors[-1]['steps']
+                     if len(motors) > 1 else 0)
+        self.board.send('z_align_status', oid=self.oid, flag=flag,
+                        deltaError1=delta)
+
+
 class FakeBoard:
     def __init__(self, name, dict_path, machine, traffic):
         self.name = name
@@ -423,6 +512,14 @@ class FakeBoard:
             'buttons_ack': self.cmd_buttons_ack,
             # K2 pin read (stand-in list only, K2 code)
             'query_gpio_status': self.cmd_query_gpio_status,
+            # Creality's board-side Z homing (Hi's real board lists)
+            'config_z_align': self.cmd_config_z_align,
+            'config_z_align_up': self.cmd_config_z_align,
+            'config_z_align_add': self.cmd_z_align_add,
+            'config_z_align_up_add': self.cmd_z_align_add,
+            'query_z_align': self.cmd_query_z_align,
+            'query_z_align2': self.cmd_query_z_align,
+            'query_z_align_up': self.cmd_query_z_align,
             # K2 probe commands (stand-in list only, K2 code)
             'config_prtouch_pres': self.cmd_prtouch_config,
             'start_prtouch_pres': self.cmd_prtouch_pres_start,
@@ -839,6 +936,20 @@ class FakeBoard:
     def cmd_query_gpio_status(self, p):
         self.send('gpio_status', oid=p['oid'],
                   status=self.machine.pin_level(self.name, p['gpio_pin']))
+
+    # ---- Creality's Z homing (formats: Hi's real board lists)
+    def cmd_config_z_align(self, p):
+        self.add_obj(p['oid'], ZAlign(self, p['oid']), timed=True)
+
+    def cmd_z_align_add(self, p):
+        z = self.obj(p['oid'], ZAlign)
+        if z:
+            z.add(p)
+
+    def cmd_query_z_align(self, p):
+        z = self.obj(p['oid'], ZAlign)
+        if z:
+            z.start(p, self.clock())
 
     # ---- K2 probe commands (stand-in list only; K2 code, unproven on Hi)
     def cmd_prtouch_config(self, p):
