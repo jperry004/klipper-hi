@@ -14,8 +14,9 @@
 # trigger output is wired through nozzle_mcu:PA15 to the main MCU's !PC7.
 # Probing must start the nozzle_mcu pressure sampling and step capture before
 # moving; the MCU then drives PA15 and Klipper's PC7 endstop stops the move
-# through trsync. The shared PA15/PC7 pins are taken from hi_io_remap for the
-# duration of a probe session (INTERFACES.md).
+# through trsync. The X home switch (nozzle_mcu PB0) also passes through those
+# pins, so homing X and probing take turns: the shared PA15/PC7 pins are taken
+# from hi_io_remap for the duration of a probe session (INTERFACES.md).
 #
 # Config keys actually used (no ignored keys):
 #   step_swap_pin, pres_swap_pin, pres_cs0_pin, pres_tri_hold
