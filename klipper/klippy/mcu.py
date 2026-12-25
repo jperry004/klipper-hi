@@ -679,14 +679,10 @@ class MCURestartHelper:
                                        self._mcu_identify)
     # Connection phase
     def _check_restart(self, reason):
-        start_reason = self._printer.get_start_args().get("start_reason")
-        if start_reason == 'firmware_restart':
-            return
-        logging.info("Attempting automated MCU '%s' restart: %s",
-                     self._name, reason)
-        self._printer.request_exit('firmware_restart')
-        self._reactor.pause(self._reactor.monotonic() + 2.000)
-        raise error("Attempt MCU '%s' restart failed" % (self._name,))
+        # klipper-hi: a board reset locks up the Creality Hi - never send one
+        raise error("MCU '%s' needs a power cycle (%s)."
+                    " Turn the printer off and on again."
+                    % (self._name, reason))
     def check_restart_on_crc_mismatch(self):
         self._check_restart("CRC mismatch")
     def check_restart_on_send_config(self):
@@ -752,6 +748,9 @@ class MCURestartHelper:
         self._reactor.pause(self._reactor.monotonic() + 2.)
         chelper.run_hub_ctrl(1)
     def _firmware_restart(self, force=False):
+        # klipper-hi: a board reset locks up the Creality Hi - never send one
+        logging.error("Blocked reset of MCU '%s'", self._name)
+        return
         if self._is_mcu_bridge and not force:
             return
         if self._restart_method == 'rpi_usb':

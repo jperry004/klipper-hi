@@ -6,16 +6,14 @@
 import logging
 
 message_shutdown = """
-Once the underlying issue is corrected, use the
-"FIRMWARE_RESTART" command to reset the firmware, reload the
-config, and restart the host software.
+Once the underlying issue is corrected, turn the printer
+off and on again.
 Printer is shutdown
 """
 
 message_protocol_error1 = """
-This is frequently caused by running an older version of the
-firmware on the MCU(s). Fix by recompiling and flashing the
-firmware.
+The software does not match the firmware on the board(s).
+Do not flash the boards.
 """
 
 message_protocol_error2 = """
@@ -24,9 +22,8 @@ command to reload the config and restart the host software.
 """
 
 message_mcu_connect_error = """
-Once the underlying issue is corrected, use the
-"FIRMWARE_RESTART" command to reset the firmware, reload the
-config, and restart the host software.
+Once the underlying issue is corrected, turn the printer
+off and on again.
 Error configuring printer
 """
 
