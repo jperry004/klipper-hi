@@ -35,7 +35,7 @@
 #   probe_minimum_z
 #       Lowest Z a probe may command when the sensor does not trigger.
 #       -0.60 mm is the K2 prtouch_mainline.py probe_minimum_z default (K2
-#       value; bounds the Hi's position_min=-5).
+#       value; bounds the Hi's position_min=-5). Owner confirmed 2026-12-25.
 #   max_probe_travel
 #       Maximum descent below the starting Z for a normal (non-G28) probe.
 #       10 mm is K2 prtouch max_dis_bef_g28 default (K2 value).
@@ -74,7 +74,7 @@ DEFAULT_MAX_PROBE_TRAVEL = 10.0
 # Not a Hi value: the least checking that stops an uneven nozzle reading.
 # The Hi's own samples=1 / samples_tolerance=0.5 accept touches 0.4 mm off
 # (fake Hi probe_uneven, PR #3 review); samples=2 with Klipper's default
-# samples_tolerance=0.1 stops them on the fake. Owner to confirm.
+# samples_tolerance=0.1 stops them on the fake. Owner confirmed 2026-12-25.
 MIN_SAMPLES = 2
 MAX_SAMPLES_TOLERANCE = 0.1
 
