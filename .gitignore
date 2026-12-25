@@ -1,0 +1,6 @@
+private/
+*.so
+*.log
+*.gcode
+*.3mf
+__pycache__/
