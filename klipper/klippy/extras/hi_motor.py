@@ -1,7 +1,8 @@
 # X/Y closed-loop motors of the Creality Hi
 #
 # Klipper moves these motors with normal step/dir pulses. This module uses
-# their RS-485 line for the rest: waking them, homing by stall, faults.
+# their RS-485 line for the rest: waking them, stall mode, faults. X and Y
+# home with switches, not with this module.
 #
 # Adapted from K2-OpenKlipper's k2_motor_bus.py and hark_safety.py (97d9eca)
 #   https://github.com/grant0013/K2-OpenKlipper
@@ -229,18 +230,18 @@ class HiMotor:
             self._clear_and_check(axis)
 
     def arm_stall(self, axis):
-        """Make a stall act as the home switch."""
+        """Stall mode 1, which stock sets on both motors while homing."""
         self._check_awake()
         self.printer.lookup_object('toolhead').wait_moves()
         if self.file_check:
             return
-        # An old stall or fault would look like the end of the axis
+        # Never start homing with an old stall or fault
         status = self.read_status(axis)
         if status['stall'] or status['errors']:
             self._set_stall_mode(axis, proto.STALL_PRINTING)
             self._pause(STALL_RELEASE_TIME)
             self._clear_and_check(axis)
-        # No status checks while armed: they can break homing (K2)
+        # No status checks while armed: they broke stall homing on the K2
         try:
             self._set_stall_mode(axis, proto.STALL_HOMING)
         except self.printer.command_error:
@@ -368,7 +369,7 @@ class HiMotor:
         gcmd.respond_info("X/Y motors are awake")
 
     def cmd_HI_MOTOR_STALL(self, gcmd):
-        "Use a motor stall as the home switch: AXIS=X|Y ENABLE=0|1"
+        "Set stall mode for homing (1) or printing (0): AXIS=X|Y ENABLE=0|1"
         axis = self._get_axis(gcmd)
         if gcmd.get_int('ENABLE', minval=0, maxval=1):
             self.arm_stall(axis)
