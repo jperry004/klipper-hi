@@ -48,9 +48,9 @@ Object name `hi_io_remap`.
 
 Report: `{"passed": bool, "position": {"x", "y", "z"}, "temperatures": {"nozzle", "bed"}, "broken_rules": [str], "klipper_errors": [str]}`
 
-Scenarios: `normal`, `motor_no_wake`, `motor_no_answer`, `x_fault`, `endstop_never`, `endstop_already`, `probe_early`, `probe_never`, `probe_uneven`, `board_lost`, `heater_cold`.
+Scenarios: `normal`, `motor_no_wake`, `motor_no_answer`, `x_fault`, `endstop_never`, `endstop_already`, `probe_early`, `probe_never`, `probe_uneven`, `board_lost`, `heater_cold`, `z_switch_dead`.
 
-`endstop_never` and `endstop_already` mean the X and Y home switches and the top Z switches, not the stall pins.
+`endstop_never` and `endstop_already` mean the X and Y home switches and the top Z switches, not the stall pins. `z_switch_dead`: only the second Z motor's top switch (PB14) never triggers.
 
 A scenario that should fail passes only if Klipper stopped safely: heaters off, no more movement, clear message.
 
