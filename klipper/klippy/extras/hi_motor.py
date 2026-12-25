@@ -31,7 +31,8 @@ WAKE_ATTEMPTS = 3
 STALL_RELEASE_TIME = 0.3
 # A lost reply is not a fault (K2 code), so only tell the user. But a motor
 # that raises its stall pin and then doesn't answer is treated as a fault
-# while printing (PR #1 review), since nothing else would catch it.
+# while printing (PR #1 review), since nothing else would catch it. Owner
+# confirmed this behaviour on 2026-12-25.
 MISSED_REPLIES_WARN = 3
 
 
