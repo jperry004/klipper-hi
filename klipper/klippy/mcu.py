@@ -110,6 +110,7 @@ class CommandQueryWrapper:
 class CommandWrapper:
     def __init__(self, conn_helper, msgformat, cmd_queue=None):
         self._serial = serial = conn_helper.get_serial()
+        self._error = conn_helper.get_mcu().get_printer().command_error
         msgparser = serial.get_msgparser()
         self._cmd = msgparser.lookup_command(msgformat)
         if cmd_queue is None:
@@ -124,7 +125,11 @@ class CommandWrapper:
         self._serial.raw_send(cmd, minclock, reqclock, self._cmd_queue)
     def send_wait_ack(self, data=(), minclock=0, reqclock=0):
         cmd = self._cmd.encode(data)
-        self._serial.raw_send_wait_ack(cmd, minclock, reqclock, self._cmd_queue)
+        try:
+            self._serial.raw_send_wait_ack(cmd, minclock, reqclock,
+                                           self._cmd_queue)
+        except serialhdl.error as e:
+            raise self._error(str(e))
     def get_command_tag(self):
         return self._msgtag
 
@@ -637,12 +642,17 @@ class MCU_adc:
         if self._callback is not None:
             self._callback([(last_read_time, last_value)])
     def _handle_analog_in_state(self, params):
-        values = self._unpack_from(params['values'])
+        # Extract adc values and their sample time
         next_clock = self._mcu.clock32_to_clock64(params['next_clock'])
         ctpt = self._mcu.clock_to_print_time
-        num = len(values)
+        raw_values = params['values']
+        BYTES_PER_SAMPLE = 2
+        num = len(raw_values) // BYTES_PER_SAMPLE
         samples = [(ctpt(next_clock - (num - i)*self._report_clock),
-                    values[i] * self._inv_max_adc) for i in range(num)]
+                    (self._unpack_from(raw_values, i*BYTES_PER_SAMPLE)[0]
+                     * self._inv_max_adc))
+                   for i in range(num)]
+        # Report the data
         self._last_state = samples[-1]
         if self._callback is not None:
             self._callback(samples)
@@ -679,10 +689,14 @@ class MCURestartHelper:
                                        self._mcu_identify)
     # Connection phase
     def _check_restart(self, reason):
-        # klipper-hi: a board reset locks up the Creality Hi - never send one
-        raise error("MCU '%s' needs a power cycle (%s)."
-                    " Turn the printer off and on again."
-                    % (self._name, reason))
+        start_reason = self._printer.get_start_args().get("start_reason")
+        if start_reason == 'firmware_restart':
+            return
+        logging.info("Attempting automated MCU '%s' restart: %s",
+                     self._name, reason)
+        self._printer.request_exit('firmware_restart')
+        self._reactor.pause(self._reactor.monotonic() + 2.000)
+        raise error("Attempt MCU '%s' restart failed" % (self._name,))
     def check_restart_on_crc_mismatch(self):
         self._check_restart("CRC mismatch")
     def check_restart_on_send_config(self):
@@ -748,9 +762,6 @@ class MCURestartHelper:
         self._reactor.pause(self._reactor.monotonic() + 2.)
         chelper.run_hub_ctrl(1)
     def _firmware_restart(self, force=False):
-        # klipper-hi: a board reset locks up the Creality Hi - never send one
-        logging.error("Blocked reset of MCU '%s'", self._name)
-        return
         if self._is_mcu_bridge and not force:
             return
         if self._restart_method == 'rpi_usb':
@@ -835,7 +846,9 @@ class MCUConnectHelper:
             % (self._name, message_count, version, build_versions),
             "MCU '%s' config: %s" % (self._name, " ".join(
                 ["%s=%s" % (k, v)
-                 for k, v in msgparser.get_constants().items()]))]
+                 for k, v in msgparser.get_constants().items()])),
+            "MCU '%s' kconfig: %s" % (self._name, repr(msgparser.get_kconfig()))
+        ]
         return "\n".join(log_info)
     def _attach_file(self):
         # In a debugging mode.  Open debug output file and read data dictionary
@@ -902,6 +915,7 @@ class MCUConnectHelper:
                      self._name, eventtime)
         self._printer.invoke_shutdown("Lost communication with MCU '%s'" % (
             self._name,))
+        self._serial.abort_wait_acks()
     def is_shutdown(self):
         return self._is_shutdown
     def get_shutdown_msg(self):
@@ -945,6 +959,7 @@ class MCUStatsHelper:
         self._get_status_info['mcu_version'] = version
         self._get_status_info['mcu_build_versions'] = build_versions
         self._get_status_info['mcu_constants'] = msgparser.get_constants()
+        self._get_status_info['mcu_kconfig'] = msgparser.get_kconfig()
         self._serial.register_response(self._handle_mcu_stats, 'stats')
     def _ready(self):
         if self._mcu.is_fileoutput():

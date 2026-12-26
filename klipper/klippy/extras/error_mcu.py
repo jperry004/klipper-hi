@@ -6,14 +6,16 @@
 import logging
 
 message_shutdown = """
-Once the underlying issue is corrected, turn the printer
-off and on again.
+Once the underlying issue is corrected, use the
+"FIRMWARE_RESTART" command to reset the firmware, reload the
+config, and restart the host software.
 Printer is shutdown
 """
 
 message_protocol_error1 = """
-The software does not match the firmware on the board(s).
-Do not flash the boards.
+This is frequently caused by running an older version of the
+firmware on the MCU(s). Fix by recompiling and flashing the
+firmware.
 """
 
 message_protocol_error2 = """
@@ -22,8 +24,9 @@ command to reload the config and restart the host software.
 """
 
 message_mcu_connect_error = """
-Once the underlying issue is corrected, turn the printer
-off and on again.
+Once the underlying issue is corrected, use the
+"FIRMWARE_RESTART" command to reset the firmware, reload the
+config, and restart the host software.
 Error configuring printer
 """
 
@@ -90,9 +93,6 @@ class PrinterMCUError:
             self._check_mcu_shutdown(msg, details)
         else:
             self.printer.update_error_msg(msg, "%s%s" % (msg, message_shutdown))
-        # Report reactor info (no good place to do this, so done here)
-        logging.info("Reactor garbage collection: %s",
-                     self.printer.get_reactor().get_gc_stats())
     def _check_protocol_error(self, msg, details):
         host_version = self.printer.start_args['software_version']
         msg_update = []

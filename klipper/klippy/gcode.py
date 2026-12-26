@@ -362,11 +362,9 @@ class GCodeDispatch:
     cmd_RESTART_help = "Reload config file and restart host software"
     def cmd_RESTART(self, gcmd):
         self.request_restart('restart')
-    cmd_FIRMWARE_RESTART_help = "Disabled on the Creality Hi (locks it up)"
+    cmd_FIRMWARE_RESTART_help = "Restart firmware, host, and reload config"
     def cmd_FIRMWARE_RESTART(self, gcmd):
-        # klipper-hi: a board reset locks up the Creality Hi - never send one
-        raise gcmd.error("FIRMWARE_RESTART is disabled: it locks up this"
-                         " printer. Turn the printer off and on again.")
+        self.request_restart('firmware_restart')
     def cmd_ECHO(self, gcmd):
         gcmd.respond_info(gcmd.get_commandline(), log=False)
     cmd_STATUS_help = "Report the printer status"
@@ -431,6 +429,10 @@ class GCodeIO:
         self.is_printer_ready = False
         if self.is_fileinput:
             self.printer.request_exit('error_exit')
+    def _do_debuginput_exit(self):
+        while not all(self.printer.send_event('gcode:debuginput_exit')):
+            self.reactor.pause(self.reactor.monotonic() + 0.010)
+        self.gcode.request_restart('exit')
     m112_r = re.compile(r'^(?:[nN][0-9]+)?\s*[mM]112(?:\s|$)')
     def _process_data(self, eventtime):
         # Read input, separate by newline, and add to pending_commands
@@ -449,11 +451,11 @@ class GCodeIO:
         self.pipe_is_active = True
         # Special handling for debug file input EOF
         if not data and self.is_fileinput:
+            self.reactor.unregister_fd(self.fd_handle)
+            self.fd_handle = None
             if not self.is_processing_data:
-                self.reactor.unregister_fd(self.fd_handle)
-                self.fd_handle = None
-                self.gcode.request_restart('exit')
-            pending_commands.append("")
+                self._do_debuginput_exit()
+            return
         # Handle case where multiple commands pending
         if len(pending_commands) < 20:
             # Check for M112 out-of-order
