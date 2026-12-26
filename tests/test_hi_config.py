@@ -11,12 +11,14 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 ROOT = pathlib.Path(__file__).parents[1]
 sys.path.insert(0, str(ROOT / "fake_hi"))
 sys.path.insert(0, str(ROOT / "klipper" / "klippy"))
 
 from extras import hi_io_remap  # noqa: E402
+from fakehi import machine  # noqa: E402
 from fakehi.config import Config, copy_for_fake  # noqa: E402
 from fakehi.filecheck import check  # noqa: E402
 from fakehi.hi import FakeHi  # noqa: E402
@@ -66,9 +68,10 @@ def make_config(folder, z_pos=150., top=310.):
     text = text.replace("/mnt/UDISK/printer_data/gcodes", folder)
     text = text.replace("/mnt/UDISK/printer_data/config", folder)
     # The fake's switches are at 310
+    text = text.replace("/mnt/UDISK/klipper-hi/hi_z", folder + "/hi_z")
     if top is not None:
-        assert "top_position: 294" in text
-        text = text.replace("top_position: 294", "top_position: %g" % (top,))
+        text = text.replace("[hi_z_align]\n",
+                            "[hi_z_align]\ntop_position: %g\n" % (top,))
     path = os.path.join(folder, "printer.cfg")
     pathlib.Path(path).write_text(text)
     shutil.copy(str(ROOT / "config" / "macros.cfg"), folder)
@@ -272,16 +275,46 @@ class LiveTest(unittest.TestCase):
             self.assertEqual(p.hi.traffic.broken_rules, [])
 
     def test_top_position_too_low_is_safe(self):
-        # The config as shipped, on a printer whose switches are higher
-        with Printer(z_pos=None, top=None) as p:
+        with Printer(z_pos=None, top=294.) as p:
             with self.assertRaisesRegex(Exception, "No trigger on probe"):
                 p.gcode("G28")
             self.assertEqual(p.hi.traffic.broken_rules, [])
             self.assertGreater(p.machine.pos['z'], 10.)
 
+    def test_no_probing_until_calibrated(self):
+        # The config as shipped
+        with Printer(z_pos=None, top=None) as p:
+            for cmd in ("G28", "G28 Z", "HI_HOME_Z_UP\nHI_PROBE_Z_ZERO"):
+                with self.assertRaisesRegex(Exception, "Calibrate the Z top"):
+                    p.gcode(cmd)
+            self.assertGreater(p.machine.pos['z'], 100.)
+            self.assertEqual(p.hi.traffic.broken_rules, [])
+
+    def test_never_above_the_switches(self):
+        with mock.patch.object(machine, 'Z_TOP', 294.6), \
+                Printer(top=294.6) as p:
+            p.gcode("G28")
+            with self.assertRaisesRegex(Exception, "out of range"):
+                p.gcode("G1 Z300 F1200")
+            p.gcode("G1 Z294 F1200")
+            p.gcode("M400")
+            self.assertEqual(p.hi.traffic.broken_rules, [])
+
+    def test_shutdown_forgets_z(self):
+        with Printer() as p:
+            p.gcode("HI_HOME_Z_UP")
+            path = pathlib.Path(p.folder, "hi_z_pos.json")
+            self.assertTrue(path.exists())
+            p.klippy.request('emergency_stop', {})
+            end = time.monotonic() + 10
+            while path.exists() and time.monotonic() < end:
+                time.sleep(.1)
+            self.assertFalse(path.exists())
+
     def test_calibrate_top_position(self):
-        # The steps in config/printer.cfg. The fake's switches are at 310
-        with Printer(z_pos=None, top=307.) as p:
+        # The steps in config/printer.cfg, with the config as shipped
+        with mock.patch.object(machine, 'Z_TOP', 297.), \
+                Printer(z_pos=None, top=None) as p:
             p.gcode("G28 X Y")
             p.gcode("G90")
             p.gcode("G1 X130 Y130 F6000")
@@ -292,7 +325,7 @@ class LiveTest(unittest.TestCase):
             p.gcode("HI_Z_TOP_CALIBRATE")
             saved = p.query('configfile')['save_config_pending_items']
             self.assertAlmostEqual(
-                float(saved['hi_z_align']['top_position']), 310., delta=.01)
+                float(saved['hi_z_align']['top_position']), 297., delta=.01)
             p.gcode("M84")
             with self.assertRaisesRegex(Exception, "Run HI_HOME_Z_UP first"):
                 p.gcode("HI_Z_TOP_CALIBRATE")

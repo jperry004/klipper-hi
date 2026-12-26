@@ -33,7 +33,7 @@ X and Y home with switches, not by motor stall.
 ## Z and probe
 - Z and Z1: PB4/PA5 and PB6/PB5, tmc2208. Top switches: PB15 and PB14.
 - Nozzle sensor on nozzle_mcu PB13/PB14. Swap pins !PC7 and nozzle_mcu:PA15.
-- Top switches: about 294.6 mm above the bed (stock's `z_max`, Hi log). Differs per printer.
+- Top switches: about 294.6 mm above the bed on one printer. This is the owner's own measurement: the distance from Z 0 (nozzle touching the middle of the bed) up to the switches, worked out from stock's homing values. Differs per printer. How far the gantry can go above the switches is not known.
 - Travel: X -19..285, Y -7..273, Z max 310. Filament cutter near X 280.
 
 ## Known traps

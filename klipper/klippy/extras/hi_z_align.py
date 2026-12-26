@@ -40,6 +40,12 @@ STEPPERS = ('stepper_z', 'stepper_z1')
 # normal move has to be up, or the next move down would go up.
 BACK_OFF = 3.
 LIFT = 1.
+# If z_align leaves the direction pin the other way after all, the back-off
+# would go up. So check the switches after this much of it.
+FIRST_BACK_OFF = 1.
+# Used until the real height is calibrated. Only for homing to the top and
+# for the calibration: G28 Z refuses without a calibrated top_position.
+UNCALIBRATED_TOP = 294.
 # How far a climb or a board command may go past where the switches should be
 # (the fake allows 1 mm)
 MARGIN = 0.9
@@ -81,13 +87,13 @@ class HiZAlign:
         self.position_min = z_cfg.getfloat('position_min')
         self.position_max = z_cfg.getfloat('position_max')
         # Nozzle height above the bed at the switches. Differs per printer:
-        # calibrate it. Too low is safe (the nozzle stays higher than Klipper
-        # thinks), too high drives the nozzle into the bed.
-        self.top_position = config.getfloat('top_position', minval=290.,
-                                            maxval=self.position_max)
+        # calibrate it. More than 3 mm too high drives the nozzle into the bed.
+        top = config.getfloat('top_position', None, minval=290.,
+                              maxval=self.position_max)
+        self.calibrated = top is not None
+        self.top_position = top if self.calibrated else UNCALIBRATED_TOP
         self.z_pos_file = config.get('z_pos_file',
-                                     '/mnt/UDISK/printer_data/config/'
-                                     'hi_z_pos.json')
+                                     '/mnt/UDISK/klipper-hi/hi_z_pos.json')
         self.z_est = self._read_z_pos()
         # Klipper's file check mode: there are no switches or board steps
         self.file_check = (self.printer.get_start_args().get('debugoutput')
@@ -114,6 +120,8 @@ class HiZAlign:
                                             self._attach_steppers)
         self.printer.register_event_handler('stepper_enable:motor_off',
                                             self._handle_motor_off)
+        self.printer.register_event_handler('klippy:shutdown',
+                                            self._handle_shutdown)
         reactor = self.printer.get_reactor()
         reactor.register_timer(self._record_timer, reactor.NOW)
         gcode = self.printer.lookup_object('gcode')
@@ -146,6 +154,9 @@ class HiZAlign:
                 raise self.printer.config_error("hi_z_align needs [%s]"
                                                 % (name,))
             endstop.add_stepper(steppers[name])
+        # Never move above the switches. Nobody has checked how much room there
+        # is above them.
+        kin.rails[2].position_max = self.top_position
 
     # ---- remembered Z (stock's record_z_pos)
     def _read_z_pos(self):
@@ -180,6 +191,12 @@ class HiZAlign:
             self.z_known = False
             self._write_z_pos(self.printer.lookup_object('toolhead')
                               .get_position()[2])
+
+    def _handle_shutdown(self):
+        # Moves were cut off, so Klipper's Z is not where the gantry is
+        if self.z_known:
+            self.z_known = False
+            self._forget_z_pos()
 
     def _record_timer(self, eventtime):
         if self.z_known:
@@ -228,14 +245,23 @@ class HiZAlign:
         self.toolhead.manual_move([None, None, z + dist], speed)
         self.toolhead.wait_moves()
 
+    def _back_off(self):
+        self._set_z(self.top_position)
+        self._move_z(-FIRST_BACK_OFF, self.slow_speed)
+        if any(self._pressed()):
+            self._fail("A Z top switch is still pressed after moving down by"
+                       " %g mm: it is stuck, or Z moved the wrong way"
+                       % (FIRST_BACK_OFF,))
+        self._move_z(FIRST_BACK_OFF - BACK_OFF, self.slow_speed)
+
     def _climb(self):
         dist = self.position_max - self.position_min
         if self.z_est is not None:
             dist = min(max(self.top_position - self.z_est, 0.) + MARGIN, dist)
         # The real height is not known yet, so only the distance matters
         pos = self.toolhead.get_position()
-        pos[2] = self.position_max
-        self._set_z(self.position_max - dist)
+        pos[2] = self.top_position
+        self._set_z(self.top_position - dist)
         try:
             homing.HomingMove(self.printer, self.endstops).homing_move(
                 pos, self.quick_speed)
@@ -268,8 +294,7 @@ class HiZAlign:
             self._write_z_pos(self.top_position - BACK_OFF)
         self._climb()
         for _ in range(self.retries + 1):
-            self._set_z(self.top_position)
-            self._move_z(-BACK_OFF, self.slow_speed)
+            self._back_off()
             self._move_z(LIFT, self.slow_speed)
             self._write_z_pos(self.top_position - BACK_OFF + LIFT)
             flag, delta = self._query_up()
@@ -283,12 +308,8 @@ class HiZAlign:
                        % (delta, self.retry_tolerance))
         # The board moved Z outside Klipper, so set Klipper's Z (as stock
         # does with SET_KINEMATIC_POSITION)
-        self._set_z(self.top_position)
-        self._move_z(-BACK_OFF, self.slow_speed)
+        self._back_off()
         self._write_z_pos(self.top_position - BACK_OFF)
-        if any(self._pressed()):
-            self._fail("A Z top switch is stuck: still pressed after moving"
-                       " down by %g mm" % (BACK_OFF,))
         self.z_known = True
 
     def home_up(self):
@@ -317,6 +338,9 @@ class HiZAlign:
         curtime = self.printer.get_reactor().monotonic()
         if 'z' not in toolhead.get_status(curtime)['homed_axes']:
             raise gcmd.error("Run HI_HOME_Z_UP first")
+        if not self.get_status(curtime)['calibrated']:
+            raise gcmd.error("Calibrate the Z top switches first (steps in"
+                             " printer.cfg)")
         result = probe.run_single_probe(self.printer.lookup_object('probe'),
                                         gcmd)
         pos = toolhead.get_position()
@@ -332,6 +356,9 @@ class HiZAlign:
                              " with G1 Z moves until it touches the bed."
                              " Don't turn the motors off or move Z by hand")
         z = self.printer.lookup_object('toolhead').get_position()[2]
+        if z < self.position_min + .01:
+            raise gcmd.error("Z is at its lowest limit, so the nozzle may not"
+                             " touch the bed. Nothing was saved")
         top = self.top_position - z
         if not 290. <= top <= self.position_max:
             raise gcmd.error("Z is %.2f, so the top switches would be at %.2f."
@@ -344,7 +371,8 @@ class HiZAlign:
                           % (top, self.top_position))
 
     def get_status(self, eventtime):
-        return {'top_position': self.top_position}
+        return {'top_position': self.top_position,
+                'calibrated': self.calibrated or self.file_check}
 
 
 def load_config(config):
