@@ -30,6 +30,13 @@ Registers itself as `probe`, with the same methods as Klipper's own `PrinterProb
 - `HI_Z_TOP_CALIBRATE`: works out `top_position` with the nozzle touching the bed (steps in `config/printer.cfg`). Each printer needs this once: until then `G28 Z`, plain `G28` and `HI_PROBE_Z_ZERO` refuse. `printer.hi_z_align.calibrated` says if it was done. Z never goes above `top_position`.
 - `G28` does all of this through `[homing_override]`. Klipper's own probe homing is not used.
 
+## First-layer height: `[hi_z_guard]` (agent 4)
+Only acts while printing a file.
+- `HI_BED_SOAK` (in `NOZ_CLEAR`): waits until the bed has held its temperature for `soak_time`, at most `soak_max_wait`. Beds under 50 C are not soaked. A cancel sent through Klipper's `pause_resume/cancel` (what Moonraker uses) ends the wait. A typed `CANCEL_PRINT` or a pause waits for the soak to end.
+- `HI_Z_GUARD_CHECK` (end of `G28 Z`): compares the bed-to-top-switch distance with the median of this printer's last 15 good ones. Off by more than `height_tolerance`: cleans the nozzle and touches again, once per print. Still off: warns and prints on, like the owner's Z-guard for the stock Hi. The first 5 soaked prints only teach it the normal height. Without a soaked bed there is no check.
+- `HI_Z_GUARD_RESET`: learn the normal height again, after a nozzle or bed change.
+- Not possible here: stock's "soft contact" check. Those numbers come from Creality's own probe code.
+
 ## Shared probe pins: `[hi_io_remap]` (agent 4)
 Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a lock.
 - `acquire(owner)`: raises `printer.command_error` if someone else has them.

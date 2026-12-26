@@ -99,6 +99,8 @@ class HiZAlign:
         self.file_check = (self.printer.get_start_args().get('debugoutput')
                            is not None)
         self.from_top = False
+        # How far the bed was from Z 0 at the first touch after the top
+        self.bed_shift = 0.
         # True while Klipper's Z is the real height
         self.z_known = False
         self._status = None
@@ -346,8 +348,15 @@ class HiZAlign:
         pos = toolhead.get_position()
         pos[2] -= result.bed_z
         toolhead.set_position(pos, homing_axes='z')
+        if self.from_top:
+            self.bed_shift = 0.
+        self.bed_shift += result.bed_z
         self.from_top = False
         gcmd.respond_info("Z was %.3f mm off" % (result.bed_z,))
+
+    def bed_to_top(self):
+        # Measured by the last HI_PROBE_Z_ZERO
+        return self.top_position - self.bed_shift
 
     def cmd_HI_Z_TOP_CALIBRATE(self, gcmd):
         "Nozzle touches the bed now: save the height of the top switches"
