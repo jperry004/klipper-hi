@@ -20,10 +20,10 @@
 #
 # Config keys actually used (no ignored keys):
 #   step_swap_pin, pres_swap_pin, pres_cs0_pin, pres_tri_hold
-#       Hi 6 config [prtouch_v3] values (hi_data/config/printer.cfg).
+#       Hi config [prtouch_v3] values (hi_data/config/printer.cfg).
 #   z_offset, speed, lift_speed, samples, sample_retract_dist,
 #   samples_result, samples_tolerance, samples_tolerance_retries
-#       Standard Klipper probe keys; Hi 6 config sets z_offset=0, speed=5,
+#       Standard Klipper probe keys; Hi config sets z_offset=0, speed=5,
 #       samples=1, samples_result=median, samples_tolerance=0.5,
 #       samples_tolerance_retries=5.
 #       hi_probe refuses samples < 2 or samples_tolerance > 0.1 (see
@@ -53,7 +53,7 @@ from . import hi_probe_mcu as mcu_proto
 
 # INTERFACES.md: hi_probe is the owner string for the shared pins.
 REMAP_OWNER = 'hi_probe'
-# Hi 6 config [prtouch_v3] values (hi_data/config/printer.cfg).
+# Hi config [prtouch_v3] values (hi_data/config/printer.cfg).
 HI_DEFAULTS = {
     'step_swap_pin': '!PC7',
     'pres_swap_pin': 'nozzle_mcu:PA15',
@@ -122,7 +122,7 @@ class HiProbeEndstopWrapper:
         # INTERFACES.md / load order: load hi_io_remap even if its section is
         # later in printer.cfg.
         self.remap = self.printer.load_object(config, 'hi_io_remap')
-        # Hi 6 config [stepper_z] homing_retract_dist: 5.0 (hi_data).
+        # Hi config [stepper_z] homing_retract_dist: 5.0 (hi_data).
         self.homing_retract_dist = config.getsection('stepper_z').getfloat(
             'homing_retract_dist', 5.)
         self.probe_offsets = probe_offsets
@@ -139,7 +139,7 @@ class HiProbeEndstopWrapper:
         self.release_timeout = config.getfloat(
             'pres_release_timeout', DEFAULT_RELEASE_TIMEOUT,
             minval=0.01, maxval=2.0)
-        # Hi 6 config [prtouch_v3] pin map.
+        # Hi config [prtouch_v3] pin map.
         step_swap_pin = config.get(
             'step_swap_pin', HI_DEFAULTS['step_swap_pin'])
         pres_swap_pin = config.get(
@@ -158,7 +158,7 @@ class HiProbeEndstopWrapper:
             raise config.error(
                 "hi_probe: pres_swap_pin and pres_cs0_pin must be on the"
                 " same nozzle MCU")
-        # Hi 6 config [prtouch_v3] pres_tri_hold: min, max, add.
+        # Hi config [prtouch_v3] pres_tri_hold: min, max, add.
         tri = config.get('pres_tri_hold', HI_DEFAULTS['pres_tri_hold'])
         tri_vals = [int(v.strip()) for v in tri.split(',') if v.strip()]
         if len(tri_vals) < 3:

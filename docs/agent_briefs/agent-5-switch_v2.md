@@ -4,7 +4,7 @@ v1 still holds (branch `agent-5-switch`, you own `install/` and `tests/test_swit
 
 ## Known paths (Hi log / Hi file)
 - Stock Klipper's Python: `/usr/share/klipper/klippy/` (from a traceback in `hi_data/log_excerpts/key789_x_motor_fault.txt`).
-- Printer data: `/mnt/UDISK/printer_data/` with `gcodes/` and `logs/` (Hi config `[virtual_sdcard]` and the cck_zguard log path).
+- Printer data: `/mnt/UDISK/printer_data/` with `gcodes/` and `logs/` (Hi config `[virtual_sdcard]`).
 - The host board process listens on `/tmp/klipper_host_mcu` (Hi config `[mcu rpi]`).
 - The host board firmware was built with an OpenWrt toolchain (Hi log), so the shell is most likely BusyBox `ash`: write POSIX `sh`, no bash-only syntax. Confirm on the owner's file copy.
 
