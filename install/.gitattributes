@@ -1,0 +1,2 @@
+# These run on the printer: Windows line endings would break them
+* text eol=lf
