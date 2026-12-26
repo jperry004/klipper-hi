@@ -72,15 +72,17 @@ def make_config(folder, z_pos=150.):
     pathlib.Path(path).write_text(text)
     shutil.copy(str(ROOT / "config" / "macros.cfg"), folder)
     # Stock's record_z_pos: the fake starts at z=150 (fake_hi/README.md)
-    pathlib.Path(folder, "hi_z_pos.json").write_text(
-        json.dumps({'z_pos': z_pos}))
+    if z_pos is not None:
+        pathlib.Path(folder, "hi_z_pos.json").write_text(
+            json.dumps({'z_pos': z_pos}))
     return path
 
 
 class Printer:
     """Klipper with the Hi config on the live fake."""
-    def __init__(self, scenario='normal'):
+    def __init__(self, scenario='normal', z_pos=150.):
         self.scenario = scenario
+        self.z_pos = z_pos
 
     def __enter__(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -88,7 +90,7 @@ class Printer:
         work = os.path.join(self.tmp.name, "work")
         os.mkdir(self.folder)
         os.mkdir(work)
-        path = make_config(self.folder)
+        path = make_config(self.folder, self.z_pos)
         self.hi = FakeHi(Config(path), Scenario(self.scenario), BOARD_LISTS)
         self.machine = self.hi.machine
         copy = copy_for_fake(path, work, self.hi.ports(), self.hi.bus.port)
@@ -214,6 +216,74 @@ class LiveTest(unittest.TestCase):
             with self.assertRaises(Exception):
                 p.gcode("G1 X100 Y100 F6000")
 
+    def assert_homed(self, printer):
+        printer.gcode("M400")
+        self.assertEqual(printer.query('toolhead')['homed_axes'], 'xyz')
+        self.assertEqual(printer.hi.traffic.broken_rules, [])
+        pos = printer.machine.pos
+        self.assertAlmostEqual(pos['z'], 10., delta=.3)
+        self.assertAlmostEqual(pos['z'], pos['z1'], delta=.05)
+
+    def test_home_twice(self):
+        with Printer() as p:
+            p.gcode("G28")
+            p.gcode("G1 Z60 F1200")
+            p.gcode("M84")
+            p.gcode("G28")
+            self.assert_homed(p)
+
+    def test_home_after_failed_probe(self):
+        with Printer() as p:
+            p.gcode("G28")
+            normal = p.machine.scenario
+            for motors_off in (False, True):
+                p.machine.scenario = Scenario('probe_never')
+                with self.assertRaisesRegex(Exception, "No trigger on probe"):
+                    p.gcode("G28 Z")
+                p.machine.scenario = normal
+                if motors_off:
+                    p.gcode("M84")
+                p.gcode("HI_HOME_Z_UP")
+                p.gcode("G28 Z")
+                self.assert_homed(p)
+
+    def test_first_homing_ever(self):
+        with Printer(z_pos=None) as p:
+            p.gcode("G28")
+            self.assert_homed(p)
+
+    def test_wrong_remembered_z(self):
+        # Gantry lowered by hand: fails once, then finds the top again
+        with Printer(z_pos=200.) as p:
+            with self.assertRaisesRegex(Exception, "Check both top switches"):
+                p.gcode("G28")
+            p.gcode("G28")
+            self.assert_homed(p)
+
+    def test_last_move_before_board_homing_is_up(self):
+        # z_align drives the direction pins itself. The fake can't show a
+        # wrong direction, so check what was sent: the last normal move
+        # before it must go the other way than the back-off after it.
+        with Printer() as p:
+            p.gcode("HI_HOME_Z_UP")
+            msgs = [e['msg'] for e in p.hi.traffic.events
+                    if e['dir'] == 'in' and e.get('src') == 'mcu'
+                    and 'msg' in e]
+            self.assertEqual(
+                [m for m in msgs if 'query_z_align_up' in m][1:], [])
+            query = [i for i, m in enumerate(msgs)
+                     if 'query_z_align_up' in m][0]
+            for pin in ('PB4', 'PB6'):
+                oid = [re.search(r'oid=(\d+)', m).group(1) for m in msgs
+                       if m.startswith('config_stepper ')
+                       and 'step_pin=%s ' % (pin,) in m][0]
+                dirs = [(i, m[-1]) for i, m in enumerate(msgs)
+                        if m.startswith('set_next_step_dir oid=%s ' % (oid,))]
+                before = [d for i, d in dirs if i < query]
+                after = [d for i, d in dirs if i > query]
+                self.assertTrue(before and after)
+                self.assertNotEqual(before[-1], after[0])
+
     def check_print_fails(self, scenario, messages, stuck=None, broken=[]):
         if isinstance(messages, str):
             messages = (messages,)
@@ -259,13 +329,12 @@ class LiveTest(unittest.TestCase):
                                (('z1',), True))
 
     def test_one_z_switch_dead(self):
-        self.check_print_fails('normal', "Only one Z top switch works",
+        self.check_print_fails('normal', "Z top switches not found",
                                (('z',), False))
 
     def test_both_z_switches_dead(self):
-        # Same as endstop_never for Z: board-side z_align stops at its
-        # risingDist limit, with Z motors off and no frame crash
-        self.check_print_fails('normal', "Z top switches did not trigger",
+        # Same as endstop_never for Z: the remembered Z stops the climb
+        self.check_print_fails('normal', "Z top switches not found",
                                (('z', 'z1'), False))
 
 

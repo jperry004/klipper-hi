@@ -1,12 +1,11 @@
-# Homes the Creality Hi's Z to the two switches at the top of the frame
-# with Creality's own board-side z_align commands (Hi file [z_align], Hi log).
+# Homes the Creality Hi's Z to the two switches at the top of the frame.
 #
-# The board steps both Z motors itself, up to risingDist steps per command
-# (Hi log: 12000 steps = 15 mm, the Hi file's safe_rising_dist). A command
-# that comes back without both switches stops immediately with the Z motors
-# off, so a dead switch can't drive the frame into the gantry. For the last
-# stretch risingDist is shrunk to 0.9 mm, so one dead switch can only overrun
-# by that much even when the other side has reached the top.
+# 1. Climb with a normal Klipper homing move until both switches trigger.
+#    Each switch stops its own motor. The remembered Z limits the climb; with
+#    no remembered Z it may use the full travel, so it relies on the switches.
+# 2. Lower a little, then lift a little with normal moves.
+# 3. Creality's own board-side z_align_up (Hi file [z_align], Hi log) does the
+#    last few mm. Any answer other than "found" is a failure.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import json
@@ -14,7 +13,7 @@ import logging
 import os
 
 import mcu
-from . import probe
+from . import homing, probe
 
 # Formats from the Hi's real main board command list (board_lists/mcu.json)
 CMD_CONFIG_UP = "config_z_align_up oid=%d"
@@ -28,19 +27,24 @@ CMD_QUERY_UP = (
 )
 RESP_STATUS = "z_align_status oid=%c flag=%i deltaError1=%i"
 # Hi log: flag=0 while stepping, flag=1 when both switches were found.
-# ASSUMED (no Hi data): flag=2 when a motor used up risingDist. Any flag
-# other than 1 is treated as a failure.
+# Nobody knows what a real board sends when it finds no switch, so any other
+# flag, or no answer, is a failure.
 FLAG_RUNNING, FLAG_DONE = 0, 1
 # Hi log: risingDist=12000 steps = 15 mm at 32 microsteps, 200 full steps/rev
 FULL_STEPS_PER_REV = 200
 STEPPERS = ('stepper_z', 'stepper_z1')
-# The Hi's board command moves at most 15 mm; use much smaller steps near the
-# top so one dead switch cannot overrun the frame (fake allows 1 mm past 310).
-# The board needs filterCnt polls after reaching a switch to report FLAG_DONE,
-# so the last command also leaves that many steps of headroom.
-FINAL_RISING_DIST = 0.9
-FILTER_HEADROOM = 2
+# How far below the switches the last bit starts, and how much of that is a
+# normal lift. Stock also lifts with a normal move just before the board
+# homing (Hi log). The board firmware only knows the direction of the last
+# normal move, and z_align drives the direction pin itself, so that last
+# normal move has to be up, or the next move down would go up.
 BACK_OFF = 3.
+LIFT = 1.
+# How far a climb or a board command may go past where the switches should be
+# (the fake allows 1 mm)
+MARGIN = 0.9
+# With a switch already pressed, only lower if there is this much room
+MIN_ROOM = 10.
 Z_RECORD_INTERVAL = 2.
 
 
@@ -78,6 +82,8 @@ class HiZAlign:
         self.step_dist = (z_cfg.getfloat('rotation_distance')
                           / (FULL_STEPS_PER_REV
                              * z_cfg.getfloat('microsteps')))
+        self.position_min = z_cfg.getfloat('position_min')
+        self.position_max = z_cfg.getfloat('position_max')
         self.z_pos_file = config.get('z_pos_file',
                                      '/mnt/UDISK/printer_data/config/'
                                      'hi_z_pos.json')
@@ -86,6 +92,8 @@ class HiZAlign:
         self.file_check = (self.printer.get_start_args().get('debugoutput')
                            is not None)
         self.from_top = False
+        # True while Klipper's Z is the real height
+        self.z_known = False
         self._status = None
         self._mcu = mcu.get_printer_mcu(self.printer, 'mcu')
         self.oid = self._mcu.create_oid()
@@ -103,10 +111,8 @@ class HiZAlign:
             raise config.error("hi_z_align: both switches must be on one mcu")
         self.printer.register_event_handler('klippy:mcu_identify',
                                             self._attach_steppers)
-        self.printer.register_event_handler('toolhead:set_position',
-                                            self._record_toolhead_z)
-        self.printer.register_event_handler('toolhead:manual_move',
-                                            self._record_toolhead_z)
+        self.printer.register_event_handler('stepper_enable:motor_off',
+                                            self._handle_motor_off)
         reactor = self.printer.get_reactor()
         reactor.register_timer(self._record_timer, reactor.NOW)
         gcode = self.printer.lookup_object('gcode')
@@ -128,9 +134,8 @@ class HiZAlign:
             self.step_dist / self.quick_speed)
         self.slow_ticks = self._mcu.seconds_to_clock(
             self.step_dist / self.slow_speed)
-        self.safe_steps = int(self.safe_rising_dist / self.step_dist)
-        self.final_steps = max(int(FINAL_RISING_DIST / self.step_dist), 1)
-        self.headroom = self.filter_cnt + FILTER_HEADROOM
+        dist = min(BACK_OFF - LIFT + MARGIN, self.safe_rising_dist)
+        self.rising_steps = int(dist / self.step_dist)
 
     def _attach_steppers(self):
         kin = self.printer.lookup_object('toolhead').get_kinematics()
@@ -159,31 +164,37 @@ class HiZAlign:
         except (OSError, ValueError, TypeError) as e:
             logging.warning("hi_z_align: could not record Z position: %s", e)
 
-    def _record_toolhead_z(self, eventtime=None):
-        toolhead = self.printer.lookup_object('toolhead')
-        curtime = self.printer.get_reactor().monotonic()
-        if 'z' not in toolhead.get_status(curtime)['homed_axes']:
-            return
-        z = toolhead.get_position()[2]
-        if self.z_est is None or abs(z - self.z_est) >= 1.:
-            self._write_z_pos(z)
+    def _forget_z_pos(self):
+        self.z_est = None
+        try:
+            os.unlink(self.z_pos_file)
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            logging.warning("hi_z_align: could not remove Z position: %s", e)
+
+    def _handle_motor_off(self):
+        if self.z_known:
+            self.z_known = False
+            self._write_z_pos(self.printer.lookup_object('toolhead')
+                              .get_position()[2])
 
     def _record_timer(self, eventtime):
-        try:
-            self._record_toolhead_z(eventtime)
-        except Exception as e:
-            logging.warning("hi_z_align: Z position record failed: %s", e)
+        if self.z_known:
+            z = self.printer.lookup_object('toolhead').get_position()[2]
+            if self.z_est is None or abs(z - self.z_est) >= .5:
+                self._write_z_pos(z)
         return eventtime + Z_RECORD_INTERVAL
 
     # ---- board-side Z homing
     def _handle_status(self, params):
         self._status = params
 
-    def _query_up(self, rising_steps):
+    def _query_up(self):
         reactor = self.printer.get_reactor()
         self._status = None
-        self._query_cmd.send([self.oid, 1, self.quick_ticks,
-                              self.slow_ticks, rising_steps, self.filter_cnt])
+        self._query_cmd.send([self.oid, 1, self.quick_ticks, self.slow_ticks,
+                              self.rising_steps, self.filter_cnt])
         end = reactor.monotonic() + self.timeout
         while self._status is None or self._status['flag'] == FLAG_RUNNING:
             if reactor.monotonic() > end:
@@ -210,80 +221,72 @@ class HiZAlign:
         pos[2] = z
         self.toolhead.set_position(pos, homing_axes='z')
 
+    def _move_z(self, dist, speed):
+        z = self.toolhead.get_position()[2]
+        self.toolhead.manual_move([None, None, z + dist], speed)
+        self.toolhead.wait_moves()
+
+    def _climb(self):
+        dist = self.position_max - self.position_min
+        if self.z_est is not None:
+            dist = max(self.top_position - self.z_est, 0.) + MARGIN
+        # The real height is not known yet, so only the distance matters
+        pos = self.toolhead.get_position()
+        pos[2] = self.position_max
+        self._set_z(self.position_max - dist)
+        try:
+            homing.HomingMove(self.printer, self.endstops).homing_move(
+                pos, self.quick_speed)
+        except self.printer.command_error as e:
+            # The remembered Z can't be trusted, so don't use it next time
+            known = self.z_est is not None
+            self._forget_z_pos()
+            msg = "Z top switches not found: %s." % (e,)
+            if known:
+                msg += (" Check both top switches by hand before homing"
+                        " again: the next climb can use the full travel.")
+            self._fail(msg)
+
     def _find_top(self):
         toolhead = self.toolhead
-        enable = self.printer.lookup_object('stepper_enable')
         toolhead.wait_moves()
-        enable.set_motors_enable(list(STEPPERS), True)
-        curtime = self.printer.get_reactor().monotonic()
-        if 'z' in toolhead.get_status(curtime)['homed_axes']:
-            z_est = toolhead.get_position()[2]
-        elif self.z_est is not None:
-            z_est = self.z_est
-        else:
-            # No remembered Z (first start after install): assume Z is near
-            # the top and use only short steps. Slow, but safe from any start.
-            logging.warning("hi_z_align: no remembered Z; using short steps")
-            z_est = max(self.top_position - self.safe_rising_dist, 0.)
-        z_est = max(z_est, 0.)
-        while True:
-            remaining = self.top_position - z_est
-            if remaining <= 0.:
-                # The board never reported both switches. Check the two
-                # switches directly: one pressed means one side is dead.
-                pressed = self._pressed()
-                if any(pressed) and not all(pressed):
-                    dead = [self.endstops[i][1] for i, p in enumerate(pressed)
-                            if not p]
-                    self._fail("Only one Z top switch works (%s did not"
-                               " trigger)" % (', '.join(dead),))
-                self._fail("Z top switches did not trigger (already at %g mm)"
-                           % (z_est,))
-            remaining_steps = max(int(remaining / self.step_dist), 1)
-            # Switch to short steps 3 mm before the last full 15 mm command,
-            # so a slightly stale remembered Z still starts short steps early.
-            if remaining_steps > self.safe_steps + int(3. / self.step_dist):
-                steps = self.safe_steps
-            else:
-                # Last stretch: enough steps to reach the switch plus the
-                # board's filterCnt polls, but at most FINAL_RISING_DIST so
-                # a dead side cannot drive past the top.
-                steps = min(remaining_steps + self.headroom,
-                            self.final_steps)
-            flag, delta = self._query_up(steps)
+        if self.z_known:
+            self.z_known = False
+            self._write_z_pos(toolhead.get_position()[2])
+        if any(self._pressed()):
+            if self.z_est is None or self.z_est < MIN_ROOM:
+                self._fail("A Z top switch is already pressed. If the gantry"
+                           " is not at the top, the switch is stuck")
+            self._set_z(self.top_position)
+            self._move_z(-BACK_OFF, self.slow_speed)
+            if any(self._pressed()):
+                self._fail("A Z top switch is stuck: still pressed after"
+                           " moving down by %g mm" % (BACK_OFF,))
+            self._write_z_pos(max(self.z_est - BACK_OFF, 0.))
+        self._climb()
+        for _ in range(self.retries + 1):
+            self._set_z(self.top_position)
+            self._move_z(-BACK_OFF, self.slow_speed)
+            self._move_z(LIFT, self.slow_speed)
+            self._write_z_pos(self.top_position - BACK_OFF + LIFT)
+            flag, delta = self._query_up()
             if flag != FLAG_DONE:
-                if delta not in (0, None):
-                    self._fail("Only one Z top switch works, or the gantry is"
-                               " out of level (z_align deltaError1=%s)"
-                               % (delta,))
-                # Neither side found a switch: both stepped to risingDist.
-                z_est += steps * self.step_dist
-                self._write_z_pos(z_est)
-                continue
-            # Both switches found. If the two sides are uneven, retry a few
-            # times as stock does before giving up.
-            for _ in range(self.retries):
-                if abs(delta) <= self.retry_tolerance:
-                    break
-                flag, delta = self._query_up(self.final_steps)
-                if flag != FLAG_DONE:
-                    self._fail("Z top switch failed while levelling"
-                               " (z_align flag=%s)" % (flag,))
-            if abs(delta) > self.retry_tolerance:
-                self._fail("Z top switches are %s steps apart (limit %s)"
-                           % (delta, self.retry_tolerance))
-            break
-        # The board stepped Z outside Klipper; reset Klipper's Z position
-        # (as stock does with SET_KINEMATIC_POSITION) so the step counters
-        # agree with the real position.
+                self._fail("The board did not find both Z top switches"
+                           " (z_align flag=%s)" % (flag,))
+            if abs(delta) <= self.retry_tolerance:
+                break
+        else:
+            self._fail("Z top switches are %s steps apart (limit %s)"
+                       % (delta, self.retry_tolerance))
+        # The board moved Z outside Klipper, so set Klipper's Z (as stock
+        # does with SET_KINEMATIC_POSITION)
         self._set_z(self.top_position)
-        self.toolhead.manual_move([None, None, self.top_position - BACK_OFF],
-                                  self.slow_speed)
-        self.toolhead.wait_moves()
+        self._move_z(-BACK_OFF, self.slow_speed)
+        self._write_z_pos(self.top_position - BACK_OFF)
         if any(self._pressed()):
             self._fail("A Z top switch is stuck: still pressed after moving"
                        " down by %g mm" % (BACK_OFF,))
-        self._write_z_pos(self.top_position - BACK_OFF)
+        self.z_known = True
 
     def home_up(self):
         self.toolhead = self.printer.lookup_object('toolhead')
