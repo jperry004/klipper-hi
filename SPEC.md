@@ -31,7 +31,7 @@ Run mainline Klipper on the Creality Hi in place of Creality's old closed versio
 
 | Part | What it does | Start from |
 |---|---|---|
-| Base | Mainline Klipper at commit `d7cea5bb`, plus the reset change above | Klipper |
+| Base | Mainline Klipper `v0.14.0`, plus the reset change above | Klipper |
 | X/Y motors | Wakes the motors, sets the stall mode, reads faults | K2-OpenKlipper `k2_motor_bus.py`, `k2_motor_proto.py` |
 | Nozzle probe | Finds the bed with the nozzle, for Z and bed mesh | K2-OpenKlipper `prtouch_mainline.py`, `prtouch_open/` |
 | Z-up homing | Homes Z to the two top switches | The Hi's `z_align.py` |
@@ -40,7 +40,7 @@ Run mainline Klipper on the Creality Hi in place of Creality's old closed versio
 | Switch | Changes between stock and new | New |
 | Fake Hi | Lets us test without a printer | New |
 
-`d7cea5bb` is the version already proven with Creality's board firmware on a K2. Moving to 0.14 comes after version 1 works.
+`v0.14.0` (owner's decision, 2026-12-26) replaces `d7cea5bb`, the version K2-OpenKlipper used on a K2. It has later fixes to homing timing, board communication and a crash in step generation. The connect test passed on it on a real Hi, both ways (2026-12-26). Heating and movement are not proven on a real Hi yet.
 
 K2-OpenKlipper is the main source because it has full prints on a K2. k2-vanilla is the second opinion when something is unclear. The K2 is CoreXY and the Hi has a moving bed, so homing code can't be copied as is.
 
@@ -157,11 +157,11 @@ After that, one printer runs it for months before any others.
 | Probe is wrong and pushes the nozzle into the bed | Force and distance limits, slow first tests |
 | Motor fault stops the main board until a power cycle (reported on the K2) | Copy the K2 projects' false-alarm protections; test with the key789 reply |
 | Hi computer too slow (seen on the K2 as "Timer too close") | Klipper on the second core, arc resolution 1.0, measure on install day |
-| A later Klipper drops old board firmware | Stay on a fixed version; look at this again before moving to 0.14 or later |
+| A later Klipper drops old board firmware | Stay on a fixed release (`v0.14.0`). Before moving to a later one, run the tests with the real board lists and the connect test again |
 | Fake Hi is wrong | Build it from real Hi logs; treat a pass as "logic works", not "printer works" |
 
 ## Sources
-- Klipper: https://github.com/Klipper3d/klipper (`d7cea5bb`)
+- Klipper: https://github.com/Klipper3d/klipper (`v0.14.0`)
 - K2-OpenKlipper: https://github.com/grant0013/K2-OpenKlipper (`97d9eca`)
 - k2-vanilla: https://github.com/night-gnida/k2-vanilla-public (`834642d`)
 

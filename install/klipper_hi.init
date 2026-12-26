@@ -1,0 +1,21 @@
+#!/bin/sh /etc/rc.common
+# Starts the new Klipper at boot. Installed as /etc/init.d/klipper_hi.
+# HI_ROOT is only set in tests, on a copy of the Hi's files.
+START=55
+USE_PROCD=1
+
+start_service() {
+    R=${HI_ROOT:-}
+    # Never two Klippers on the same boards: stock wins
+    if [ -L "$R/etc/rc.d/S55klipper" ]; then
+        echo "klipper_hi: stock Klipper is set to start at boot, not starting"
+        return 0
+    fi
+    procd_open_instance
+    procd_set_param command "$R/usr/share/klippy-env/bin/python" \
+        "$R/mnt/UDISK/klipper-hi/klipper/klippy/klippy.py" \
+        "$R/mnt/UDISK/klipper-hi/config/printer.cfg" \
+        -l "$R/mnt/UDISK/printer_data/logs/klippy_hi.log" \
+        -a "$R/tmp/klippy_uds"
+    procd_close_instance
+}
