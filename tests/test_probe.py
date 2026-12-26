@@ -113,7 +113,7 @@ class FakeConfig:
         'samples_result': 'average',
         'samples_tolerance': 0.1,
         'samples_tolerance_retries': 0,
-        # Hi 6 config [stepper_z] position_min: -5
+        # Hi config [stepper_z] position_min: -5
         'minimum_z_position': -5.,
     }
 
@@ -540,7 +540,7 @@ class RegistrationTest(unittest.TestCase):
         self.assertIs(env.printer.objects['hi_io_remap'], env.remap)
 
     def test_hi_sample_settings_are_refused(self):
-        # Hi 6 config: samples 1, samples_tolerance 0.5. Either lets the fake
+        # Hi config: samples 1, samples_tolerance 0.5. Either lets the fake
         # Hi's probe_uneven (touches up to 0.4 mm off) through.
         for over in ({'samples': 1, 'samples_tolerance': 0.1},
                      {'samples': 2, 'samples_tolerance': 0.5}):
@@ -552,7 +552,7 @@ class RegistrationTest(unittest.TestCase):
         self.assertEqual(env.probe.get_probe_params()['samples'], 2)
 
     def test_hi_config_values_build_sensor_commands(self):
-        # Values from Hi 6 hi_data/config/printer.cfg [prtouch_v3].
+        # Values from hi_data/config/printer.cfg [prtouch_v3].
         env = make_probe({
             'z_offset': 0, 'speed': 5, 'samples': 1,
             'samples_result': 'median', 'samples_tolerance_retries': 5,

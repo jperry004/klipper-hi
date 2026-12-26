@@ -1,5 +1,5 @@
 {
- "_source": "Hi log: hi_data/log_excerpts/start.txt (Hi 2, 2026-12-25, stock Klipper start, PR #2). Raw value bytes each motor answered to a parameter read (00 06 02 <id>): 2 bytes = integer, 4 = float32, little endian. Y's read-back is cut short in the excerpt, so Y lacks 0xbe and up.",
+ "_source": "Hi log: hi_data/log_excerpts/start.txt (2026-12-25, stock Klipper start, PR #2). Raw value bytes each motor answered to a parameter read (00 06 02 <id>): 2 bytes = integer, 4 = float32, little endian. Y's read-back is cut short in the excerpt, so Y lacks 0xbe and up.",
  "params": {
   "0x81": {
    "0x0c": "0200",
