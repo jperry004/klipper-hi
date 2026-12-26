@@ -61,13 +61,14 @@ G1 X100 Y100 E2
 """
 
 
-def make_config(folder, z_pos=150.):
+def make_config(folder, z_pos=150., top=310.):
     text = (ROOT / "config" / "printer.cfg").read_text()
     text = text.replace("/mnt/UDISK/printer_data/gcodes", folder)
     text = text.replace("/mnt/UDISK/printer_data/config", folder)
     # The fake's switches are at 310
-    assert "top_position: 305" in text
-    text = text.replace("top_position: 305", "top_position: 310")
+    if top is not None:
+        assert "top_position: 294" in text
+        text = text.replace("top_position: 294", "top_position: %g" % (top,))
     path = os.path.join(folder, "printer.cfg")
     pathlib.Path(path).write_text(text)
     shutil.copy(str(ROOT / "config" / "macros.cfg"), folder)
@@ -80,7 +81,8 @@ def make_config(folder, z_pos=150.):
 
 class Printer:
     """Klipper with the Hi config on the live fake."""
-    def __init__(self, scenario='normal', z_pos=150.):
+    def __init__(self, scenario='normal', z_pos=150., top=310.):
+        self.top = top
         self.scenario = scenario
         self.z_pos = z_pos
 
@@ -90,7 +92,7 @@ class Printer:
         work = os.path.join(self.tmp.name, "work")
         os.mkdir(self.folder)
         os.mkdir(work)
-        path = make_config(self.folder, self.z_pos)
+        path = make_config(self.folder, self.z_pos, self.top)
         self.hi = FakeHi(Config(path), Scenario(self.scenario), BOARD_LISTS)
         self.machine = self.hi.machine
         copy = copy_for_fake(path, work, self.hi.ports(), self.hi.bus.port)
@@ -259,6 +261,42 @@ class LiveTest(unittest.TestCase):
                 p.gcode("G28")
             p.gcode("G28")
             self.assert_homed(p)
+
+    def test_already_at_top_with_old_remembered_z(self):
+        # One switch dead: the climb must start from the top, not from 150
+        with Printer(z_pos=150.) as p:
+            p.machine.pos['z'] = p.machine.pos['z1'] = 310.
+            p.stuck(('z1',), False)
+            with self.assertRaisesRegex(Exception, "Z top switches not found"):
+                p.gcode("HI_HOME_Z_UP")
+            self.assertEqual(p.hi.traffic.broken_rules, [])
+
+    def test_top_position_too_low_is_safe(self):
+        # The config as shipped, on a printer whose switches are higher
+        with Printer(z_pos=None, top=None) as p:
+            with self.assertRaisesRegex(Exception, "No trigger on probe"):
+                p.gcode("G28")
+            self.assertEqual(p.hi.traffic.broken_rules, [])
+            self.assertGreater(p.machine.pos['z'], 10.)
+
+    def test_calibrate_top_position(self):
+        # The steps in config/printer.cfg. The fake's switches are at 310
+        with Printer(z_pos=None, top=307.) as p:
+            p.gcode("G28 X Y")
+            p.gcode("G90")
+            p.gcode("G1 X130 Y130 F6000")
+            p.gcode("G1 Z20 F1200")
+            p.gcode("G1 Z-3 F300")
+            p.gcode("M400")
+            self.assertAlmostEqual(p.machine.pos['z'], 0., delta=.05)
+            p.gcode("HI_Z_TOP_CALIBRATE")
+            saved = p.query('configfile')['save_config_pending_items']
+            self.assertAlmostEqual(
+                float(saved['hi_z_align']['top_position']), 310., delta=.01)
+            p.gcode("M84")
+            with self.assertRaisesRegex(Exception, "Run HI_HOME_Z_UP first"):
+                p.gcode("HI_Z_TOP_CALIBRATE")
+            self.assertEqual(p.hi.traffic.broken_rules, [])
 
     def test_last_move_before_board_homing_is_up(self):
         # z_align drives the direction pins itself. The fake can't show a

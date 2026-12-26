@@ -28,11 +28,12 @@ Read from one Hi's config and `klippy.log` unless marked **K2**. Anything marked
 X and Y home with switches, not by motor stall.
 - X: switch on nozzle_mcu PB0. The nozzle board passes it on through PA15 (`io_remap`) to the main board's !PC7. Homes to -19 at 30 mm/s, no retract.
 - Y: switch on ^PB13. Homes to -7 at 100 mm/s, 10 mm retract, then 20 mm/s.
-- The probe uses PA15 and PC7 too, so homing X and probing must take turns.
+- The probe uses PA15 and PC7 too, so on stock, homing X and probing must take turns. Our config reads the X switch directly on nozzle_mcu PB0 instead, so only the probe uses PA15 and PC7. Not tried on a real Hi yet.
 
 ## Z and probe
 - Z and Z1: PB4/PA5 and PB6/PB5, tmc2208. Top switches: PB15 and PB14.
 - Nozzle sensor on nozzle_mcu PB13/PB14. Swap pins !PC7 and nozzle_mcu:PA15.
+- Top switches: about 294.6 mm above the bed (stock's `z_max`, Hi log). Differs per printer.
 - Travel: X -19..285, Y -7..273, Z max 310. Filament cutter near X 280.
 
 ## Known traps

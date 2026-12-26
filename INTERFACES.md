@@ -27,7 +27,7 @@ Registers itself as `probe`, with the same methods as Klipper's own `PrinterProb
 ## Z homing: `[hi_z_align]` (agent 4)
 - `HI_HOME_Z_UP`: climbs with a normal Klipper homing move until both top switches trigger (each stops its own motor), lowers 3 mm, lifts 1 mm, and then lets Creality's board-side `query_z_align_up` do the last bit, at most 2.9 mm. The lift comes first because the board homing drives the direction pins itself. Any answer other than "found" stops with the Z motors off. Z is then `top_position` minus 3 mm. The remembered Z (`hi_z_pos.json`, like stock's `record_z_pos`) limits the climb. Without one, or after a climb that found nothing, the climb can use the full travel, so both top switches must work: check them by hand first.
 - `HI_PROBE_Z_ZERO`: touches the bed at the current X/Y and makes that Z 0. Start 3 mm above the bed.
-- `HI_Z_TOP_CALIBRATE`: with the nozzle touching the bed, works out `top_position`. Each printer needs this once. If it is more than about 0.6 mm wrong, probing stops with an error.
+- `HI_Z_TOP_CALIBRATE`: works out `top_position` with the nozzle touching the bed. Lower the nozzle with `G1 Z` moves after `HI_HOME_Z_UP`, with the motors on (steps in `config/printer.cfg`). Each printer needs this once, before the first `G28 Z`. A value that is too low is safe: probing stops with an error. A value that is too high drives the nozzle into the bed.
 - `G28` does all of this through `[homing_override]`. Klipper's own probe homing is not used.
 
 ## Shared probe pins: `[hi_io_remap]` (agent 4)

@@ -73,10 +73,6 @@ class HiZAlign:
         self.zes_untrig = config.getint('zes_untrig', 0)
         pins = (config.get('endstop_pin_z', 'PB15'),
                 config.get('endstop_pin_z1', 'PB14'))
-        # Nozzle height above the bed at the switches. 305 is what the Hi's
-        # own homing macro assumes. Differs per printer: calibrate it.
-        self.top_position = config.getfloat('top_position', 305.,
-                                            minval=290., maxval=320.)
         # Stock's toolhead.record_z_pos: where Z was left while unhomed
         z_cfg = config.getsection('stepper_z')
         self.step_dist = (z_cfg.getfloat('rotation_distance')
@@ -84,6 +80,11 @@ class HiZAlign:
                              * z_cfg.getfloat('microsteps')))
         self.position_min = z_cfg.getfloat('position_min')
         self.position_max = z_cfg.getfloat('position_max')
+        # Nozzle height above the bed at the switches. Differs per printer:
+        # calibrate it. Too low is safe (the nozzle stays higher than Klipper
+        # thinks), too high drives the nozzle into the bed.
+        self.top_position = config.getfloat('top_position', minval=290.,
+                                            maxval=self.position_max)
         self.z_pos_file = config.get('z_pos_file',
                                      '/mnt/UDISK/printer_data/config/'
                                      'hi_z_pos.json')
@@ -174,6 +175,7 @@ class HiZAlign:
             logging.warning("hi_z_align: could not remove Z position: %s", e)
 
     def _handle_motor_off(self):
+        self.from_top = False
         if self.z_known:
             self.z_known = False
             self._write_z_pos(self.printer.lookup_object('toolhead')
@@ -229,7 +231,7 @@ class HiZAlign:
     def _climb(self):
         dist = self.position_max - self.position_min
         if self.z_est is not None:
-            dist = max(self.top_position - self.z_est, 0.) + MARGIN
+            dist = min(max(self.top_position - self.z_est, 0.) + MARGIN, dist)
         # The real height is not known yet, so only the distance matters
         pos = self.toolhead.get_position()
         pos[2] = self.position_max
@@ -262,7 +264,8 @@ class HiZAlign:
             if any(self._pressed()):
                 self._fail("A Z top switch is stuck: still pressed after"
                            " moving down by %g mm" % (BACK_OFF,))
-            self._write_z_pos(max(self.z_est - BACK_OFF, 0.))
+            # It let go, so this was the top, whatever was remembered
+            self._write_z_pos(self.top_position - BACK_OFF)
         self._climb()
         for _ in range(self.retries + 1):
             self._set_z(self.top_position)
@@ -326,11 +329,14 @@ class HiZAlign:
         "Nozzle touches the bed now: save the height of the top switches"
         if not self.from_top:
             raise gcmd.error("Run HI_HOME_Z_UP first, then lower the nozzle"
-                             " by hand until it touches the bed")
+                             " with G1 Z moves until it touches the bed."
+                             " Don't turn the motors off or move Z by hand")
         z = self.printer.lookup_object('toolhead').get_position()[2]
         top = self.top_position - z
-        if abs(z) > 15. or not 290. <= top <= 320.:
-            raise gcmd.error("Z is %.2f, too far from 0 for this" % (z,))
+        if not 290. <= top <= self.position_max:
+            raise gcmd.error("Z is %.2f, so the top switches would be at %.2f."
+                             " Expected 290 to %g"
+                             % (z, top, self.position_max))
         configfile = self.printer.lookup_object('configfile')
         configfile.set(self.name, 'top_position', "%.3f" % (top,))
         gcmd.respond_info("Top switches are %.3f mm above the bed (was %.3f)."
