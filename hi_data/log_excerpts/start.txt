@@ -1,4 +1,4 @@
-# Hi 2, 2026-12-25: normal Klipper start, incl. motor wake-up
+# 2026-12-25: normal Klipper start, incl. motor wake-up
 
 [INFO] 2026-12-25 08:24:08,411 [root] [klippy:run:266] Start printer at Fri Dec 25 08:24:08 2026 (1798161848.4 59130.1)
 [config dump left out, see ../config]
@@ -36,14 +36,12 @@ MCU 'rpi' config: ADC_MAX=4095 CLOCK_FREQ=50000000 MCU=linux PCA9685_MAX=4096 PW
 [INFO] 2026-12-25 08:24:19,901 [root] [serialhdl:handle_output:312] mcu 'rpi': #output: allocMax=4096 usedMax=0
 [INFO] 2026-12-25 08:24:19,903 [root] [mcu:_connect:868] Configured MCU 'rpi' (4086 moves)
 [INFO] 2026-12-25 08:24:19,905 [root] [klippy:_connect:199] Serial_485:  Starting serial connect
-[INFO] 2026-12-25 08:24:20,093 [root] [cck_zguard:_connect:163] CCK zguard: nozzle wipe temps clear 170->190, pad touches 175->190
 [INFO] 2026-12-25 08:24:20,094 [root] [verify_heater:handle_connect:40] Starting heater checks for extruder
 [INFO] 2026-12-25 08:24:20,097 [root] [verify_heater:handle_connect:40] Starting heater checks for heater_bed
 [INFO] 2026-12-25 08:24:20,100 [root] [tmc:_handle_connect:446] Enabling TMC virtual enable for 'stepper_z'
 [INFO] 2026-12-25 08:24:20,212 [root] [tmc:_handle_connect:446] Enabling TMC virtual enable for 'stepper_z1'
 [INFO] 2026-12-25 08:24:20,500 [root] [klippy:_connect:258] [box] do not define 'output_pin fan2'
 [WARNING] 2026-12-25 08:24:20,502 [root] [klippy:_connect:258] !! {"code":"key855", "msg":"cut position error", "values": [279.60]}
-[INFO] 2026-12-25 08:24:20,510 [root] [cck_zguard:_ready:186] CCK zguard 1.5 ready: soak 300s, soft retry on, home temp 150C, wipe 190/190C, z_max ref 294.575 (n=15), log /mnt/UDISK//printer_data/logs/cck_zguard.jsonl
 [INFO] 2026-12-25 08:24:20,533 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
 [INFO] 2026-12-25 08:24:20,823 [root] [gcode:respond_info:363] initial set_pin_io done
 [INFO] 2026-12-25 08:24:21,550 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout

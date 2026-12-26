@@ -1,4 +1,4 @@
-# Hi 6, 2026-12-24: one PROBE with the full sensor samples
+# 2026-12-24: one PROBE with the full sensor samples
 
 [INFO] 2026-12-24 09:10:29,327 [root] [probe:multi_probe_begin:99] [DEBUG] multi_probe_begin
 [INFO] 2026-12-24 09:10:31,330 [root] [probe:_handle_homing_move_begin:81] [DEBUG] probe_prepare

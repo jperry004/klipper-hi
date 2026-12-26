@@ -1,4 +1,4 @@
-# Hi 6, 2026-12-24: one 5x5 bed mesh, sensor samples left out
+# 2026-12-24: one 5x5 bed mesh, sensor samples left out
 
 [INFO] 2026-12-24 09:19:20,833 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=59 pres_bst_time=-0.003
 [INFO] 2026-12-24 09:19:20,834 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=55 step_bst_time=-0.003 tri_pose=-0.017 bst_pose=-0.002 bst_zoft=0.015 POS=[130.00,130.00,-0.0172]

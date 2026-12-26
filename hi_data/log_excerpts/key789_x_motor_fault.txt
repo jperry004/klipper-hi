@@ -1,4 +1,4 @@
-# Hi 2, 2026-12-25: X motor tracking fault (key789) in the middle of a print
+# 2026-12-25: X motor tracking fault (key789) in the middle of a print
 
 [INFO] 2026-12-25 11:39:58,301 [root] [gcode:respond_info:363] motor_x 81 check_protection_code
 [INFO] 2026-12-25 11:39:58,321 [root] [buttons:handle_button:82] data_send:b'\x81\x04\x00\x0c\x0b' recv_result:b'\xf7\x81\x0b\x02\x0c\x00\x01\x00\x00\x00\x00\x00\x00\xf4'

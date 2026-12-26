@@ -1,4 +1,4 @@
-# Hi 6, 2026-12-24: X/Y home and Z up at 09:02, then Z home on the nozzle sensor at 09:09
+# 2026-12-24: X/Y home and Z up at 09:02, then Z home on the nozzle sensor at 09:09
 
 [INFO] 2026-12-24 09:02:59,836 [root] [auto_addr_wrapper:send_package:434] cmd_485_send_data_with_response timeout
 [INFO] 2026-12-24 09:02:59,858 [root] [gcode:<lambda>:177] data_send:b'\x82\t\x00\x06\x01\xbc\xcd\xcc\xcc=' recv_result:b'\xf7\x82\x07\x00\x06\xcd\xcc\xcc=\xd9'
@@ -32,12 +32,10 @@
 [INFO] 2026-12-24 09:03:02,388 [root] [stepper_enable:motor_debug_enable:106] stepper_z has been manually enabled
 [INFO] 2026-12-24 09:03:02,395 [root] [stepper_enable:motor_debug_enable:106] stepper_z1 has been manually enabled
 [INFO] 2026-12-24 09:03:03,385 [root] [serialhdl:handle_output:312] mcu 'mcu': #output: Timer too close
-[INFO] 2026-12-24 09:03:03,496 [root] [homing:home_rails:239] CCK dirsync done for ['stepper_x']
 [WARNING] 2026-12-24 09:03:03,608 [root] [serialhdl:handle_default:315] mcu 'nozzle_mcu': got {'oid': 2, 'sta': 1, '#name': 'query_ioRemap', '#sent_time': 682018.1024499887, '#receive_time': 682018.5945144888}
 [INFO] 2026-12-24 09:03:03,816 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
 [WARNING] 2026-12-24 09:03:04,110 [root] [serialhdl:handle_default:315] mcu 'nozzle_mcu': got {'oid': 2, 'sta': 1, '#name': 'query_ioRemap', '#sent_time': 682018.5949735447, '#receive_time': 682019.0959698228}
 [INFO] 2026-12-24 09:03:04,825 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
-[INFO] 2026-12-24 09:03:04,984 [root] [homing:home_rails:239] CCK dirsync done for ['stepper_y']
 [INFO] 2026-12-24 09:03:08,928 [root] [gcode:<lambda>:177] data_send:b'\x81\x04\x00\x11\x02' recv_result:b'\xf7\x81\x04\x00\x11\x02\x14'
 [INFO] 2026-12-24 09:03:08,929 [root] [gcode:<lambda>:177] stall mode change motor81: send:b'\x02' recv:b'\x02'
 [INFO] 2026-12-24 09:03:08,946 [root] [gcode:<lambda>:177] data_send:b'\x82\x04\x00\x11\x02' recv_result:b'\xf7\x82\x04\x00\x11\x02\x14'
@@ -45,7 +43,6 @@
 
 [... lines left out ...]
 
-[INFO] 2026-12-24 09:09:31,440 [root] [gcode:respond_info:363] CCK zguard: bed soak done after 6:22 (soaked)
 [INFO] 2026-12-24 09:09:31,462 [root] [toolhead:cmd_M204:831] Record cmd_M204
 [INFO] 2026-12-24 09:09:31,464 [root] [gcode:respond_info:363] >>>new tri_hold = [4000, 10000, 500]
 [INFO] 2026-12-24 09:09:31,471 [root] [force_move:cmd_SET_KINEMATIC_POSITION:138] SET_KINEMATIC_POSITION pos=0.000,3.000,200.000
