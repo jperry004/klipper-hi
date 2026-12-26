@@ -109,12 +109,16 @@ class ConnectTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, out)
         self.assertIn('power cycle', out.lower())
 
+    def test_stock_starts_a_new_log_at_midnight(self):
+        (self.hi.root / 'new_log').write_text('')
+        self.test_stock_resets_the_boards_by_itself()
+
     def test_stock_resets_the_boards_by_itself(self):
         # What a real Hi did on 2026-12-26
         self.hi.env['HI_SETTLE_TIMEOUT'] = '30'
         # An old reset in the log must not count
         log = self.hi.root / 'mnt/UDISK/printer_data/logs/klippy.log'
-        log.write_text(''.join("Attempting MCU '%s' reset command\n" % (n,)
+        log.write_text('old line\n' * 1000 + ''.join("Attempting MCU '%s' reset command\n" % (n,)
                                for n in ('mcu', 'nozzle_mcu', 'bed_mcu')))
         proc = self.start(['connect_test', '--apply'])
         self.wait_event('mcu_util /dev/ttyS3 -s')

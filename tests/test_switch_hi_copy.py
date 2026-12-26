@@ -22,7 +22,10 @@ def reset_boards():
     # Hi log: stock resets the boards by itself, and about 8 s later it talks
     # to them again. After that they don't answer mcu_util.
     time.sleep(1)
-    with open(root + '/mnt/UDISK/printer_data/logs/klippy.log', 'a') as f:
+    log = root + '/mnt/UDISK/printer_data/logs/klippy.log'
+    if os.path.exists(root + '/new_log'):
+        os.rename(log, log + '.old')
+    with open(log, 'a') as f:
         for name in ('mcu', 'nozzle_mcu', 'bed_mcu'):
             f.write("Attempting MCU '%s' reset command\n" % name)
     time.sleep(7.7)

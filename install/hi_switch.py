@@ -44,6 +44,8 @@ NEW_INIT = hi('/etc/init.d/klipper_hi')
 NEW_LINK = hi('/etc/rc.d/S55klipper_hi')
 LINK_RECORD = BASE + '/stock_link'
 MANIFEST = BASE + '/stock_files.sha256'
+# The new Klipper's remembered Z (hi_z_align)
+Z_POS = BASE + '/hi_z_pos.json'
 TEST_SOCK = hi('/tmp/klippy_hi_test_uds')
 # HARDWARE.md: mcu, bed_mcu, nozzle_mcu (order fixed by the owner)
 PORTS = [('mcu', '/dev/ttyS2'), ('bed_mcu', '/dev/ttyS4'),
@@ -291,6 +293,9 @@ def stock_reset_boards(offset):
     """Has stock logged a reset of all 3 boards since `offset`?"""
     try:
         with open(STOCK_LOG, 'rb') as f:
+            # A new log was started (at midnight on the printer's clock)
+            if os.fstat(f.fileno()).st_size < offset:
+                offset = 0
             f.seek(offset)
             log = f.read()
     except OSError:
@@ -305,8 +310,8 @@ def restart_from_new(proc=None):
     Hi log, 2026-12-26: stock sees the different setup ("CRC mismatch") about
     12 s after its start and resets the boards by itself. About 8 s after that
     it talks to them again, and then they no longer answer mcu_util. So stop
-    it 5 s after the reset, as restart_boards() does, and don't ask for
-    another one."""
+    it right after the reset, start the boards 5 s after it, as
+    restart_boards() does, and don't ask for another one."""
     stop_new(proc)
     offset = log_size()
     start_stock()
@@ -316,8 +321,10 @@ def restart_from_new(proc=None):
     while time.monotonic() < end:
         if stock_reset_boards(offset):
             say("Stock Klipper reset the boards by itself.")
-            time.sleep(5)
+            boards_at = time.monotonic() + 5
+            time.sleep(1)  # it logs each reset just before sending it
             stop_stock()
+            time.sleep(max(0., boards_at - time.monotonic()))
             start_boards()
             time.sleep(2)
             return
@@ -384,6 +391,8 @@ def switch(target, board_restart):
     require_installed()
     if target == 'new' and not os.path.exists(NEW_CONFIG):
         raise Fail("No %s, so the new Klipper can't be used." % (NEW_CONFIG,))
+    if target == 'new' and not running(NEW_KLIPPY) and os.path.exists(Z_POS):
+        os.unlink(Z_POS)  # stock may have moved Z since
     if not board_restart:
         set_boot(target)
         say("The printer now starts %s Klipper at boot." % (target,))
@@ -509,9 +518,10 @@ def install():
     with open(tmp + '/stock_files.sha256', 'w') as f:
         for path, value in sorted(before.items()):
             f.write('%s  %s\n' % (value, path))
+    # Last, so that undo works if the connection drops in between
+    os.rename(tmp, BASE)
     shutil.copyfile(HERE + '/klipper_hi.init', NEW_INIT)
     os.chmod(NEW_INIT, 0o755)
-    os.rename(tmp, BASE)
     os.sync()
     say("Installed in %s. The printer still starts stock Klipper." % (BASE,))
     if not os.path.exists(NEW_CONFIG):

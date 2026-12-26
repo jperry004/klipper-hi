@@ -64,6 +64,20 @@ class SwitchTest(unittest.TestCase):
                      .glob('config-*/printer.cfg'))
         self.assertEqual([p.read_text() for p in saved], ['# calibrated\n'])
 
+    def test_switch_to_new_forgets_the_old_z(self):
+        self.ok('install')
+        z_pos = self.hi.root / 'mnt/UDISK/klipper-hi/hi_z_pos.json'
+        z_pos.write_text('{"z_pos": 100}')
+        self.ok('switch', 'new')
+        self.assertFalse(z_pos.exists())
+
+    def test_undo_after_a_half_done_install(self):
+        self.ok('install')
+        # The connection dropped before the last step
+        (self.hi.root / 'etc/init.d/klipper_hi').unlink()
+        self.ok('undo')
+        self.assertEqual(self.hi.stock_snapshot(), self.before)
+
     def test_verify_reports_a_changed_stock_file(self):
         self.ok('install')
         (self.hi.root / 'etc/init.d/klipper').write_text('changed\n')
