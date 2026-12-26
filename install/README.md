@@ -1,6 +1,6 @@
 # Switch between stock and new Klipper
 
-**Stock to new with a board restart worked on one real Hi (2026-12-26). New to stock failed there; the fix is not yet tried on a printer.**
+**The connect test, with a board restart both ways, passed once on one real Hi (2026-12-26). The new Klipper has not moved or heated anything on a printer yet.**
 
 ## Make the package (PC, Linux or Git Bash)
     pip install ziglang

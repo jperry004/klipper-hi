@@ -400,7 +400,7 @@ def switch(target, board_restart):
     check_idle(SOCK, current)
     set_boot(target)
     say("The printer now starts %s Klipper at boot." % (target,))
-    say("Board restart. New to stock is UNPROVEN.")
+    say("Board restart.")
     if current == 'stock':
         restart_boards()
     else:
@@ -545,7 +545,7 @@ PLAN = """Connect test. It will:
   4. wait until it is ready (at most %d s), save temperatures and log
   5. go back to stock with a second board restart (also after an error)
 What starts at boot is not changed: a power cycle always brings stock back.
-Stock to new worked on a real Hi. New back to stock is UNPROVEN.
+Worked both ways on one real Hi (2026-12-26).
 """ + MOTORS_NOTE
 
 
