@@ -14,7 +14,7 @@ Read-only reference copies from real Hi printers. They are not meant to be loade
 
 They come from more than one printer. Times are the printer's own clock, which can be wrong.
 
-Top Z switches: 294.575 mm above the bed on one printer (stock's `z_max`, middle value of 15 homes).
+Top Z switches: 294.575 mm above the bed on one printer. This is the owner's own measurement, not a stock value: the distance from Z 0 (nozzle touching the middle of the bed) up to the switches, worked out from stock's homing values. Middle value of 15 homes.
 
 ## Cleaned
 - The owner's own changes to the config and the log lines they caused were removed, and stock values put back where they were noted. The config may still differ a little from stock.
