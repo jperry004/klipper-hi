@@ -9,6 +9,7 @@ Start `agent-4-config` from `integrate-1-3` (draft PR #5), which already has the
 - Logs of start, home, probe, mesh and a key789 fault: `hi_data/log_excerpts/`.
 - **Still missing:** `z_align.py` and `io_remap.py`. The owner has them but they carry no licence notice, so they must stay in `private/` and never be committed. Ask the owner to put them in `private/` for you. You may read them; write your own code.
 - The exact formats of `config_z_align`, `query_z_align`, `z_align_status` and `query_ioRemap` are in the real board command lists (`board_lists/`). Don't guess them.
+- **Changed by the owner (2026-12-26): Z homing relies on working top switches. It isn't designed around dead ones, so check both by hand before the first homing.** Klipper does the climb and the board only the last bit (PR #8). This replaces the next point.
 - **Owner's decision (2026-12-25): Z homes with Creality's board-side `z_align_up`**, so dead top switches can't drive the gantry into the frame. No call may move more than the Hi's `risingDist`; any `z_align_status` flag other than 1 is a failure. The full list of changes is in the comments on PR #6.
 
 ## What the other parts need from your config

@@ -24,21 +24,23 @@ Registers itself as `probe`, with the same methods as Klipper's own `PrinterProb
 - A bad reading (early, missing, or too uneven) stops the move and raises `printer.command_error`.
 - Takes the shared pins through `hi_io_remap` and always gives them back, also after an error.
 
-## Z-up homing: `[hi_z_align]` (agent 4)
-Command `HI_HOME_Z_UP`. Homes both Z motors to the top switches. Afterwards Z is homed at the top position.
+## Z homing: `[hi_z_align]` (agent 4)
+- `HI_HOME_Z_UP`: climbs with a normal Klipper homing move until both top switches trigger (each stops its own motor), lowers 3 mm, lifts 1 mm, and then lets Creality's board-side `query_z_align_up` do the last bit, at most 2.9 mm. The lift comes first because the board homing drives the direction pins itself. Any answer other than "found" stops with the Z motors off. Z is then `top_position` minus 3 mm. The remembered Z (`hi_z_pos.json`, like stock's `record_z_pos`) limits the climb. Without one, or after a climb that found nothing, the climb can use the full travel, so both top switches must work: check them by hand first.
+- `HI_PROBE_Z_ZERO`: touches the bed at the current X/Y and makes that Z 0. Start 3 mm above the bed.
+- `HI_Z_TOP_CALIBRATE`: works out `top_position` with the nozzle touching the bed (steps in `config/printer.cfg`). Each printer needs this once: until then `G28 Z`, plain `G28` and `HI_PROBE_Z_ZERO` refuse. `printer.hi_z_align.calibrated` says if it was done. Z never goes above `top_position`.
+- `G28` does all of this through `[homing_override]`. Klipper's own probe homing is not used.
 
-## Pin swap: `[hi_io_remap]` (agent 4)
-Object name `hi_io_remap`.
-- `acquire(owner)`: gives the shared pins to `owner` (a string). Raises `printer.command_error` if someone else has them.
+## Shared probe pins: `[hi_io_remap]` (agent 4)
+Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a lock.
+- `acquire(owner)`: raises `printer.command_error` if someone else has them.
 - `release(owner)`: gives them back. Safe to call twice.
 
 ## Homing X and Y (agent 4)
-- `endstop_pin` is `!PC7` for X and `^PB13` for Y.
-- X needs the pin swap: take it through `hi_io_remap` before homing X and always give it back, also after an error.
-- A switch that is stuck on must stop the homing. Without a retract, Klipper takes a stuck switch as "home", and the head then drives into the far end. A `homing_retract_dist` above 0 makes Klipper check. If that can't work for X, check in the macro that the switch lets go after moving away.
+- X reads its switch directly: `^!nozzle_mcu:PB0`. Creality's copy on `PC7` is not used, so X and the probe don't share a pin. Y is `^PB13`.
+- `homing_retract_dist` is above 0 on both, so a switch that is stuck on stops the homing.
 
 ## Config (agent 4)
-`config/printer.cfg` is the main file. Macros: `START_PRINT`, `END_PRINT`, `PAUSE`, `RESUME`, `CANCEL_PRINT`. If the Hi's own files or the slicer use other names, keep those and update this page.
+`config/printer.cfg` is the main file. Macros: `START_PRINT`, `END_PRINT`, `PAUSE`, `RESUME`, `CANCEL_PRINT`. The slicer also calls `NOZ_CLEAR`, `PRINT_PREPARED` and `T0`. Files already sliced for the Hi use these names, so keep them.
 
 ## Fake Hi (agent 1)
     python3 fake_hi/run.py --scenario normal --config config/printer.cfg --gcode test.gcode --report out.json
