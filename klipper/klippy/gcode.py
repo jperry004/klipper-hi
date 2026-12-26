@@ -362,9 +362,11 @@ class GCodeDispatch:
     cmd_RESTART_help = "Reload config file and restart host software"
     def cmd_RESTART(self, gcmd):
         self.request_restart('restart')
-    cmd_FIRMWARE_RESTART_help = "Restart firmware, host, and reload config"
+    cmd_FIRMWARE_RESTART_help = "Disabled on the Creality Hi (locks it up)"
     def cmd_FIRMWARE_RESTART(self, gcmd):
-        self.request_restart('firmware_restart')
+        # klipper-hi: a board reset locks up the Creality Hi - never send one
+        raise gcmd.error("FIRMWARE_RESTART is disabled: it locks up this"
+                         " printer. Turn the printer off and on again.")
     def cmd_ECHO(self, gcmd):
         gcmd.respond_info(gcmd.get_commandline(), log=False)
     cmd_STATUS_help = "Report the printer status"
