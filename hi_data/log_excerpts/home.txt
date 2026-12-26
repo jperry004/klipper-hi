@@ -1,0 +1,87 @@
+# 2026-12-24: X/Y home and Z up at 09:02, then Z home on the nozzle sensor at 09:09
+
+[INFO] 2026-12-24 09:02:59,836 [root] [auto_addr_wrapper:send_package:434] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:02:59,858 [root] [gcode:<lambda>:177] data_send:b'\x82\t\x00\x06\x01\xbc\xcd\xcc\xcc=' recv_result:b'\xf7\x82\x07\x00\x06\xcd\xcc\xcc=\xd9'
+[INFO] 2026-12-24 09:02:59,859 [root] [gcode:<lambda>:177] sys参数操作-写入成功:b'\xbc' value:0.10000000149011612
+[INFO] 2026-12-24 09:02:59,881 [root] [gcode:respond_info:363] print prepared 111
+[INFO] 2026-12-24 09:02:59,888 [root] [gcode:<lambda>:177] error: None, error_tnn: {'last_tnn': None, 'tnn': None, 'addr': None, 'vtnn': None}
+[WARNING] 2026-12-24 09:02:59,889 [root] [gcode:<lambda>:177] [warning] error(None) not in error list
+[INFO] 2026-12-24 09:02:59,914 [root] [toolhead:cmd_M204:831] Record cmd_M204
+[INFO] 2026-12-24 09:02:59,967 [root] [gcode:respond_info:363] x_axes is NULL
+
+[INFO] 2026-12-24 09:02:59,987 [root] [gcode:<lambda>:177] data_send:b'\x81\x04\x00\x11\x01' recv_result:b'\xf7\x81\x04\x00\x11\x01\x1d'
+[INFO] 2026-12-24 09:02:59,988 [root] [gcode:<lambda>:177] stall mode change motor81: send:b'\x01' recv:b'\x01'
+[INFO] 2026-12-24 09:03:00,008 [root] [gcode:<lambda>:177] data_send:b'\x82\x04\x00\x11\x01' recv_result:b'\xf7\x82\x04\x00\x11\x01\x1d'
+[INFO] 2026-12-24 09:03:00,009 [root] [gcode:<lambda>:177] stall mode change motor82: send:b'\x01' recv:b'\x01'
+[INFO] 2026-12-24 09:03:00,092 [root] [force_move:cmd_SET_KINEMATIC_POSITION:138] SET_KINEMATIC_POSITION pos=0.000,260.000,0.000
+[INFO] 2026-12-24 09:03:00,108 [root] [toolhead:record_z_pos:476] record_z_pos:0.01
+[INFO] 2026-12-24 09:03:00,114 [root] [gcode:respond_info:363] cmd_UP_SAFE_Z start
+[INFO] 2026-12-24 09:03:00,117 [root] [gcode:respond_info:363] z_limit normal state
+[INFO] 2026-12-24 09:03:00,125 [root] [stepper_enable:motor_debug_enable:106] stepper_z has been manually enabled
+[INFO] 2026-12-24 09:03:00,130 [root] [stepper_enable:motor_debug_enable:106] stepper_z1 has been manually enabled
+[INFO] 2026-12-24 09:03:00,135 [root] [force_move:cmd_SET_KINEMATIC_POSITION:138] SET_KINEMATIC_POSITION pos=0.000,260.000,10.000
+[INFO] 2026-12-24 09:03:00,151 [root] [toolhead:record_z_pos:476] record_z_pos:10.1
+[INFO] 2026-12-24 09:03:00,709 [root] [verify_heater:check_event:63] Heater extruder approaching new target of 170.000
+[INFO] 2026-12-24 09:03:00,710 [root] [verify_heater:check_event:63] Heater heater_bed approaching new target of 80.000
+[INFO] 2026-12-24 09:03:01,367 [root] [gcode:respond_info:363] START Z-UP
+[INFO] 2026-12-24 09:03:01,374 [root] [gcode:respond_info:363] send query_z_align cur_retries:0 oid=6 enable=1 quickSpeed=7500 slowSpeed=30000 risingDist=12000 filterCnt:10
+[WARNING] 2026-12-24 09:03:01,872 [root] [serialhdl:handle_default:315] mcu 'mcu': got {'oid': 6, 'flag': 0, 'deltaError1': 0, '#name': 'z_align_status', '#sent_time': 682016.6267961686, '#receive_time': 682016.8580491691}
+[WARNING] 2026-12-24 09:03:02,122 [root] [serialhdl:handle_default:315] mcu 'mcu': got {'oid': 6, 'flag': 1, 'deltaError1': 0, '#name': 'z_align_status', '#sent_time': 682016.6267961686, '#receive_time': 682017.107979377}
+[INFO] 2026-12-24 09:03:02,378 [root] [gcode:respond_info:363] usetime:1.0006420420249924 z_align_status :{'oid': 6, 'flag': 1, 'deltaError1': 0, '#name': 'z_align_status', '#sent_time': 682016.6267961686, '#receive_time': 682017.107979377}
+[INFO] 2026-12-24 09:03:02,380 [root] [gcode:respond_info:363] Z-UP END
+[INFO] 2026-12-24 09:03:02,388 [root] [stepper_enable:motor_debug_enable:106] stepper_z has been manually enabled
+[INFO] 2026-12-24 09:03:02,395 [root] [stepper_enable:motor_debug_enable:106] stepper_z1 has been manually enabled
+[INFO] 2026-12-24 09:03:03,385 [root] [serialhdl:handle_output:312] mcu 'mcu': #output: Timer too close
+[WARNING] 2026-12-24 09:03:03,608 [root] [serialhdl:handle_default:315] mcu 'nozzle_mcu': got {'oid': 2, 'sta': 1, '#name': 'query_ioRemap', '#sent_time': 682018.1024499887, '#receive_time': 682018.5945144888}
+[INFO] 2026-12-24 09:03:03,816 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
+[WARNING] 2026-12-24 09:03:04,110 [root] [serialhdl:handle_default:315] mcu 'nozzle_mcu': got {'oid': 2, 'sta': 1, '#name': 'query_ioRemap', '#sent_time': 682018.5949735447, '#receive_time': 682019.0959698228}
+[INFO] 2026-12-24 09:03:04,825 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:03:08,928 [root] [gcode:<lambda>:177] data_send:b'\x81\x04\x00\x11\x02' recv_result:b'\xf7\x81\x04\x00\x11\x02\x14'
+[INFO] 2026-12-24 09:03:08,929 [root] [gcode:<lambda>:177] stall mode change motor81: send:b'\x02' recv:b'\x02'
+[INFO] 2026-12-24 09:03:08,946 [root] [gcode:<lambda>:177] data_send:b'\x82\x04\x00\x11\x02' recv_result:b'\xf7\x82\x04\x00\x11\x02\x14'
+[INFO] 2026-12-24 09:03:08,947 [root] [gcode:<lambda>:177] stall mode change motor82: send:b'\x02' recv:b'\x02'
+
+[... lines left out ...]
+
+[INFO] 2026-12-24 09:09:31,462 [root] [toolhead:cmd_M204:831] Record cmd_M204
+[INFO] 2026-12-24 09:09:31,464 [root] [gcode:respond_info:363] >>>new tri_hold = [4000, 10000, 500]
+[INFO] 2026-12-24 09:09:31,471 [root] [force_move:cmd_SET_KINEMATIC_POSITION:138] SET_KINEMATIC_POSITION pos=0.000,3.000,200.000
+[INFO] 2026-12-24 09:09:31,485 [root] [toolhead:record_z_pos:476] record_z_pos:200.0
+[INFO] 2026-12-24 09:09:33,851 [root] [klippy:<listcomp>:321] [GCODE] BED_MESH_CLEAR
+[INFO] 2026-12-24 09:09:35,869 [root] [klippy:<listcomp>:321] [TEST_SWAP] PY_VER=78, PRES_VER=71, STEP_VER=71
+---Swap Test Success---
+[INFO] 2026-12-24 09:09:35,870 [root] [gcode:respond_info:363] [TEST_SWAP]PY_VER=78, PRES_VER=71, STEP_VER=71
+---Swap Test Success---
+[INFO] 2026-12-24 09:09:35,873 [root] [probe:multi_probe_begin:99] [DEBUG] multi_probe_begin
+[INFO] 2026-12-24 09:09:35,878 [root] [homing:get_step:216] start_pos:-11561404 trig_pos:None halt_step_dist:0.00125
+[INFO] 2026-12-24 09:09:35,880 [root] [probe:_handle_homing_move_begin:81] [DEBUG] probe_prepare
+[INFO] 2026-12-24 09:09:36,009 [root] [toolhead:record_z_pos:476] record_z_pos:0.0
+[INFO] 2026-12-24 09:09:36,202 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
+[INFO] 2026-12-24 09:09:37,218 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:09:40,142 [root] [auto_addr_wrapper:send_package:434] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:09:42,226 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
+[INFO] 2026-12-24 09:09:43,242 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:09:48,254 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
+[INFO] 2026-12-24 09:09:49,274 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:09:51,155 [root] [auto_addr_wrapper:send_package:434] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:09:54,277 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
+[INFO] 2026-12-24 09:09:55,294 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:10:00,302 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
+[INFO] 2026-12-24 09:10:01,318 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:10:02,333 [root] [auto_addr_wrapper:send_package:434] cmd_485_send_data_with_response timeout
+[INFO] 2026-12-24 09:10:06,330 [root] [reactor:invoke:53] data_send: 0x41 0x3 0xff 0xa
+[INFO] 2026-12-24 09:10:07,346 [root] [reactor:invoke:53] cmd_485_send_data_with_response timeout
+[WARNING] 2026-12-24 09:10:09,917 [root] [tmc:_handle_sync_mcu_pos:318] Stepper stepper_z phase change (was 26 now 90)
+[WARNING] 2026-12-24 09:10:09,931 [root] [tmc:_handle_sync_mcu_pos:318] Stepper stepper_z1 phase change (was 53 now 115)
+[INFO] 2026-12-24 09:10:10,011 [root] [probe:_handle_homing_move_end:84] [PRES_BEST_CH0] best_indx=50 best_time=-0.010 tri_time=0.000
+[INFO] 2026-12-24 09:10:10,074 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=50 pres_bst_time=-0.010
+[INFO] 2026-12-24 09:10:10,075 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=37 step_bst_time=-0.010 tri_pose=0.001 bst_pose=0.051 bst_zoft=0.050 POS=[97.00,267.00,0.0000]
+[INFO] 2026-12-24 09:10:10,081 [root] [probe:_handle_homing_move_begin:81] [DEBUG] probe_prepare
+[INFO] 2026-12-24 09:10:11,186 [root] [probe:_handle_homing_move_end:84] [PRES_BEST_CH0] best_indx=45 best_time=-0.014 tri_time=0.000
+[INFO] 2026-12-24 09:10:11,247 [root] [probe:_handle_homing_move_end:84] [PROBE_PRES_INFO] pres_bst_indx=45 pres_bst_time=-0.014
+[INFO] 2026-12-24 09:10:11,248 [root] [probe:_handle_homing_move_end:84] [PROBE_STEP_INFO] step_bst_indx=28 step_bst_time=-0.014 tri_pose=0.000 bst_pose=0.069 bst_zoft=0.069 POS=[97.00,267.00,0.0000]
+[INFO] 2026-12-24 09:10:11,249 [root] [homing:get_step:216] start_pos:-11695917 trig_pos:None halt_step_dist:0.00125
+[INFO] 2026-12-24 09:10:11,252 [root] [probe:multi_probe_end:104] [DEBUG] multi_probe_end
+[INFO] 2026-12-24 09:10:11,253 [root] [probe:multi_probe_end:104] [GCODE] BED_MESH_PROFILE LOAD="default"
+[INFO] 2026-12-24 09:10:11,275 [root] [force_move:cmd_SET_KINEMATIC_POSITION:138] SET_KINEMATIC_POSITION pos=97.000,267.000,0.000
+[INFO] 2026-12-24 09:10:11,294 [root] [toolhead:record_z_pos:476] record_z_pos:9.821515061728395
