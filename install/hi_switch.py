@@ -34,6 +34,7 @@ STOCK_KLIPPY = hi('/usr/share/klipper/klippy/klippy.py')
 STOCK_INIT = hi('/etc/init.d/klipper')
 STOCK_LINK = hi('/etc/rc.d/S55klipper')
 SOCK = hi('/tmp/klippy_uds')
+STOCK_LOG = hi('/mnt/UDISK/printer_data/logs/klippy.log')
 # Ours
 BASE = hi('/mnt/UDISK/klipper-hi')
 SAVED = hi('/mnt/UDISK/klipper-hi-saved')
@@ -279,15 +280,52 @@ def restart_boards():
     time.sleep(2)
 
 
+def log_size():
+    try:
+        return os.path.getsize(STOCK_LOG)
+    except OSError:
+        return 0
+
+
+def stock_reset_boards(offset):
+    """Has stock logged a reset of all 3 boards since `offset`?"""
+    try:
+        with open(STOCK_LOG, 'rb') as f:
+            f.seek(offset)
+            log = f.read()
+    except OSError:
+        return False
+    return all(b"Attempting MCU '%s' reset command" % (name.encode(),) in log
+               for name, port in PORTS)
+
+
 def restart_from_new(proc=None):
     """Board restart while the boards are set up by the new Klipper: stop it
     and let stock do the reset. Leaves no Klipper running.
-    UNPROVEN: never tried on a real printer. In mainline Klipper 9b60daf6
-    (stock's base) a config mismatch makes it reset the boards by itself,
-    but a board in shutdown does not, so ask for it as well."""
+    Hi log, 2026-12-26: stock sees the different setup ("CRC mismatch") about
+    12 s after its start and resets the boards by itself. About 8 s after that
+    it talks to them again, and then they no longer answer mcu_util. So stop
+    it 5 s after the reset, as restart_boards() does, and don't ask for
+    another one."""
     stop_new(proc)
+    offset = log_size()
     start_stock()
-    state = wait_state(SOCK, ('ready', 'error', 'shutdown'), SETTLE_TIMEOUT)
+    say("Waiting for stock Klipper to reset the boards...")
+    end = time.monotonic() + SETTLE_TIMEOUT
+    state = None
+    while time.monotonic() < end:
+        if stock_reset_boards(offset):
+            say("Stock Klipper reset the boards by itself.")
+            time.sleep(5)
+            stop_stock()
+            start_boards()
+            time.sleep(2)
+            return
+        state = klipper_state(SOCK) or state
+        if state in ('ready', 'error', 'shutdown'):
+            break
+        time.sleep(0.2)
+    # Stock did not reset them (a board in shutdown, for example): ask for it
     if state is None:
         raise Fail("Stock Klipper does not answer. " + POWER_CYCLE)
     # Not ready is expected here, and it was started seconds ago: no print
@@ -362,7 +400,7 @@ def switch(target, board_restart):
     check_idle(SOCK, current)
     set_boot(target)
     say("The printer now starts %s Klipper at boot." % (target,))
-    say("Board restart. Stock to new and new to stock are UNPROVEN.")
+    say("Board restart. New to stock is UNPROVEN.")
     if current == 'stock':
         restart_boards()
     else:
@@ -507,7 +545,7 @@ PLAN = """Connect test. It will:
   4. wait until it is ready (at most %d s), save temperatures and log
   5. go back to stock with a second board restart (also after an error)
 What starts at boot is not changed: a power cycle always brings stock back.
-UNPROVEN on a real printer: stock to new, and new back to stock.
+Stock to new worked on a real Hi. New back to stock is UNPROVEN.
 """ + MOTORS_NOTE
 
 

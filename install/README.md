@@ -1,6 +1,6 @@
 # Switch between stock and new Klipper
 
-**Never run on a real printer yet.** Stock to new and new to stock with a board restart are unproven.
+**Stock to new with a board restart worked on one real Hi (2026-12-26). New to stock failed there; the fix is not yet tried on a printer.**
 
 ## Make the package (PC, Linux or Git Bash)
     pip install ziglang
@@ -34,7 +34,7 @@ If SSH drops during a switch or connect test, it keeps running. Read
 `/mnt/UDISK/klipper-hi/connect_test/`.
 
 A board restart needs a running Klipper that is idle. Coming from the new Klipper,
-it starts stock first to do the reset. If stock comes up not ready, that check is
+it starts stock first, which resets the boards by itself. If stock comes up not ready, that check is
 skipped, because it was started seconds ago and can't be printing.
 
 ## What changes on the printer

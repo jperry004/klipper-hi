@@ -14,8 +14,24 @@ import time
 REPO = pathlib.Path(__file__).resolve().parents[1]
 
 STOCK_KLIPPY = r'''
-import json, os, socket, sys
+import json, os, socket, sys, threading, time
 root = sys.argv[1]
+self_reset = os.path.exists(root + '/self_reset')
+
+def reset_boards():
+    # Hi log: stock resets the boards by itself, and about 8 s later it talks
+    # to them again. After that they don't answer mcu_util.
+    time.sleep(1)
+    with open(root + '/mnt/UDISK/printer_data/logs/klippy.log', 'a') as f:
+        for name in ('mcu', 'nozzle_mcu', 'bed_mcu'):
+            f.write("Attempting MCU '%s' reset command\n" % name)
+    time.sleep(7.7)
+    with open(root + '/mcu.json', 'w') as f:
+        json.dump({'/dev/ttyS%d -c' % n: 'fail' for n in (2, 3, 4)}, f)
+
+if self_reset:
+    os.unlink(root + '/self_reset')
+    threading.Thread(target=reset_boards, daemon=True).start()
 path = root + '/tmp/klippy_uds'
 if os.path.exists(path):
     os.unlink(path)
@@ -37,7 +53,8 @@ while True:
         st = json.load(f)
     result = {}
     if req['method'] == 'info':
-        result = {'state': st['state'], 'state_message': ''}
+        result = {'state': 'startup' if self_reset else st['state'],
+                  'state_message': ''}
     elif req['method'] == 'gcode/firmware_restart':
         with open(root + '/events', 'a') as f:
             f.write('firmware_restart\n')
@@ -192,6 +209,10 @@ class HiCopy:
 
     def mcu(self, behaviour):
         (self.root / 'mcu.json').write_text(json.dumps(behaviour))
+
+    def self_reset(self):
+        """The next stock start finds a different board setup."""
+        (self.root / 'self_reset').write_text('')
 
     def events(self):
         return (self.root / 'events').read_text().splitlines()

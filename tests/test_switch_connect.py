@@ -109,6 +109,23 @@ class ConnectTest(unittest.TestCase):
         self.assertEqual(proc.returncode, 1, out)
         self.assertIn('power cycle', out.lower())
 
+    def test_stock_resets_the_boards_by_itself(self):
+        # What a real Hi did on 2026-12-26
+        self.hi.env['HI_SETTLE_TIMEOUT'] = '30'
+        # An old reset in the log must not count
+        log = self.hi.root / 'mnt/UDISK/printer_data/logs/klippy.log'
+        log.write_text(''.join("Attempting MCU '%s' reset command\n" % (n,)
+                               for n in ('mcu', 'nozzle_mcu', 'bed_mcu')))
+        proc = self.start(['connect_test', '--apply'])
+        self.wait_event('mcu_util /dev/ttyS3 -s')
+        self.hi.self_reset()
+        out = proc.communicate(timeout=200)[0].decode()
+        self.assertEqual(proc.returncode, 0, out)
+        # No second firmware_restart on the way back
+        self.assertEqual(self.hi.events(), GOOD_RESTART + ['start stock']
+                         + GOOD_RESTART[1:] + ['start stock'])
+        self.assert_back_on_stock()
+
     def test_board_fails_on_the_way_back(self):
         proc = self.start(['connect_test', '--apply'])
         self.wait_event('mcu_util /dev/ttyS3 -s')
