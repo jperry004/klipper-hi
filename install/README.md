@@ -34,7 +34,7 @@ Then, on Windows (`cat` instead of `type` elsewhere), with the printer idle:
 
     type update.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
 
-It keeps the calibration, puts the old files in `before-update-<date>/`, and restarts Klipper but not the boards. A `RESTART` alone is not enough after changed `hi_*.py` files. It also links the settings into Fluidd's config folder, as `klipper-hi`.
+It keeps the calibration, puts the old files in `before-update-<date>/`, and restarts Klipper. It restarts the boards too when they need it: the new settings use other pins, or a board had stopped. A `RESTART` alone is not enough after changed `hi_*.py` files. The settings are in Fluidd's config folder, under `klipper-hi`.
 
 | Command | Does |
 |---|---|
@@ -58,8 +58,11 @@ A board restart needs a running Klipper that is idle. Coming from the new Klippe
 it starts stock first, which resets the boards by itself. If stock comes up not ready, that check is
 skipped, because it was started seconds ago and can't be printing.
 
+Fluidd's **Firmware Restart** button runs `switch.sh new --board-restart`, so after a stop or an
+error nobody needs SSH. It refuses in a print. Its log is `/mnt/UDISK/klipper-hi/logs/switch.log`.
+
 ## What changes on the printer
-- New: `/mnt/UDISK/klipper-hi/`, `/etc/init.d/klipper_hi`, the link `/mnt/UDISK/printer_data/config/klipper-hi`
+- New: `/mnt/UDISK/klipper-hi/`, `/etc/init.d/klipper_hi`, the folder `/mnt/UDISK/printer_data/config/klipper-hi` with the settings
 - While switched to new: the link `/etc/rc.d/S55klipper` is replaced by `S55klipper_hi`
 - No stock file is edited. `mcu_update` is not touched. `mcu_util` is only run with `-c` and `-s`
 - The new Klipper logs to `/mnt/UDISK/printer_data/logs/klippy_hi.log`

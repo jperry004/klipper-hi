@@ -268,9 +268,20 @@ class ExtrasTest(unittest.TestCase):
             time.sleep(1.)
             self.assertAlmostEqual(e() - start, 4., delta=.05)
             self.assertEqual(p.query('extruder')['target'], 0.)
-            # Load grabs once more, then pushes 66 mm through
+            # Load heats and pushes 66 mm through. The gears must not turn
+            # before the nozzle is hot: they would strip loaded filament
+            cold = []
+
+            def watch():
+                while p.machine.temperatures()['nozzle'] < 200.:
+                    cold.append(e())
+                    time.sleep(.05)
+            thread = threading.Thread(target=watch, daemon=True)
+            thread.start()
             p.gcode("LOAD_MATERIAL")
-            self.assertAlmostEqual(e() - start, 74., delta=.1)
+            thread.join(10.)
+            self.assertAlmostEqual(max(cold) - start, 4., delta=.05)
+            self.assertAlmostEqual(e() - start, 70., delta=.1)
             self.assertAlmostEqual(p.query('gcode_move')['position'][0], 0.,
                                    delta=.1)
             self.assertEqual(p.query('extruder')['target'], 0.)
@@ -293,6 +304,19 @@ class ExtrasTest(unittest.TestCase):
                                         'enabled': True})
             self.assertFalse(p.query('pause_resume')['is_paused'])
             self.assertEqual(p.query('extruder')['target'], 0.)
+            self.clean(p)
+
+    def test_measures_input_shaping(self):
+        with self.printer() as p:
+            # Nothing to see in Fluidd: no advice to flash the boards
+            self.assertEqual(p.query('configfile')['warnings'], [])
+            p.gcode("G28")
+            p.gcode("SHAPER_CALIBRATE FREQ_START=30 FREQ_END=70 HZ_PER_SEC=2")
+            found = p.query('configfile')['save_config_pending_items'][
+                'input_shaper']
+            for axis, freq in machine.RESONANCE.items():
+                self.assertAlmostEqual(float(found['shaper_freq_' + axis]),
+                                       freq, delta=2.)
             self.clean(p)
 
     def test_buzzer(self):

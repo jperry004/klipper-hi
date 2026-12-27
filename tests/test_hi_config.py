@@ -436,7 +436,9 @@ class LiveTest(unittest.TestCase):
         self.check_print_fails('motor_no_wake', "does not answer")
 
     def test_probe_never(self):
-        self.check_print_fails('probe_never', "No trigger")
+        # NOZ_CLEAR finds out: it goes on to Z -4, and the fake's pad is at -1.5
+        self.check_print_fails('probe_never', "No trigger", broken=[
+            "nozzle pushed more than 1 mm into the bed"])
 
     def test_probe_early(self):
         self.check_print_fails('probe_early', "early-trigger limit")
