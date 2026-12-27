@@ -11,11 +11,13 @@ The new Klipper runs on one real Hi, the **test printer**.
 | Works on the real printer | Works on the fake Hi only |
 |---|---|
 | Levels, homes, finds the bed (10 cold touches within 0.0075 mm) | Load, unload, cold grab |
-| Printed two boxes, 50 and 100 layers | The nozzle cleaning as a macro (the same moves worked by hand) |
-| The start code of the owner's sliced files on an empty plate, 12 minutes from cold: bed soak, home, bed mesh, chute purge | First-layer guard (`hi_z_guard`), past learning |
-| Pause, resume, first Cancel (pauses), second Cancel (cancels, heaters off) | A first layer with `z_offset` 0 |
+| A normal job of the owner from start to finish by itself: 2 h 7 min, part gone after the first of 12 pushes, heaters and motors off | First-layer guard (`hi_z_guard`), past learning |
+| Printed two boxes, 50 and 100 layers | |
+| The start code of the owner's sliced files on an empty plate, 12 minutes from cold: bed soak, home, bed mesh, chute purge | |
+| Pause, resume, first Cancel (pauses), second Cancel (cancels, heaters off) | |
+| The nozzle cleaning macro, a first layer with `z_offset` 0 | |
 | A faked motor fault pauses, resume prints on | |
-| Buzzer, 7 to 10% CPU, no lost messages | |
+| Buzzer, 7 to 14% CPU, no lost messages | |
 
 Never tried: a start after a power-on, full speed, the touchscreen on the real printer.
 
