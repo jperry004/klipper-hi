@@ -76,7 +76,7 @@ DEFAULT_PROBE_MINIMUM_Z = -0.60
 DEFAULT_MAX_PROBE_TRAVEL = 10.0
 # Not a Hi value: the least checking that stops an uneven nozzle reading.
 # The Hi's own samples=1 / samples_tolerance=0.5 accept touches 0.4 mm off
-# (fake Hi probe_uneven, PR #3 review); samples=2 with Klipper's default
+# (fake Hi probe_uneven); samples=2 with Klipper's default
 # samples_tolerance=0.1 stops them on the fake.
 MIN_SAMPLES = 2
 MAX_SAMPLES_TOLERANCE = 0.1
