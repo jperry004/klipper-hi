@@ -156,6 +156,43 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual(hi_switch.take_printer_values(
             str(self.hi.tmp / 'none.cfg'), str(ours)), [])
 
+    def test_power_on_waits_for_the_storage_and_the_boards(self):
+        """The Hi runs its start scripts side by side. Stock's waits for
+        fstab and mcu_update (DEPEND), so ours must too."""
+        self.ok('install')
+        self.ok('switch', 'new')
+        self.hi.new()
+        root = self.hi.root
+        self.assertIn('\nDEPEND=fstab,mcu_update\n',
+                      (root / 'etc/init.d/klipper_hi').read_text())
+        klippy = root / 'mnt/UDISK/klipper-hi/klipper/klippy/klippy.py'
+        away = klippy.with_name('away')
+        os.rename(str(klippy), str(away))
+        (root / 'proc/uptime').write_text('13.02 20.11\n')
+        start = subprocess.Popen(
+            ['sh', str(root / 'etc/rc.common'),
+             str(root / 'etc/init.d/klipper_hi'), 'start'], env=self.hi.env)
+        self.addCleanup(start.kill)
+        self.hi.clear_events()
+        time.sleep(1.5)
+        os.rename(str(away), str(klippy))   # storage is there
+        time.sleep(1.5)
+        self.assertEqual(self.hi.events(), [])
+        self.assertFalse((root / 'proc/mounts').exists())
+        (root / 'tmp/.mcu_version').write_text('{}')   # boards are started
+        self.assertEqual(start.wait(10), 0)
+        self.assertEqual(self.hi.events(), ['start new'])
+        self.assertIn('klipper ', (root / 'proc/mounts').read_text())
+        # Later on it never waits, whatever is in /tmp
+        self.hi.run_init('klipper_hi', 'stop')
+        (root / 'tmp/.mcu_version').unlink()
+        (root / 'proc/uptime').write_text('3600.5 20.11\n')
+        self.hi.clear_events()
+        begin = time.monotonic()
+        self.hi.run_init('klipper_hi', 'start')
+        self.assertLess(time.monotonic() - begin, 1.)
+        self.assertEqual(self.hi.events(), ['start new'])
+
     def test_restarting_stock_restarts_the_new_one(self):
         self.ok('install')
         self.ok('switch', 'new')

@@ -54,6 +54,9 @@ skipped, because it was started seconds ago and can't be printing.
 - No stock file is edited. `mcu_update` is not touched. `mcu_util` is only run with `-c` and `-s`
 - The new Klipper logs to `/mnt/UDISK/printer_data/logs/klippy_hi.log`
 
+## At power-on
+The Hi runs its start scripts side by side. Like stock's, ours waits until the storage is mounted (`fstab`, about 11 s) and the boards are started (`mcu_update`, about 35 s). It talks to the boards on the same lines, so starting earlier could disturb it. Tested on a copy of the Hi's files, not yet on a printer.
+
 ## Stock's service while the new Klipper runs
 At its start the new Klipper mounts `tools/klipper_cover.sh` over
 `/etc/init.d/klipper`. Then the screen, Fluidd's service menu or anything else
