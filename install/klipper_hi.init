@@ -11,10 +11,19 @@ start_service() {
         echo "klipper_hi: stock Klipper is set to start at boot, not starting"
         return 0
     fi
+    # While this one runs, stock's init script restarts this one instead of
+    # starting stock next to it (klipper_cover.sh). Gone after a power-off.
+    if ! grep -q " $R/etc/init.d/klipper " "$R/proc/mounts" 2>/dev/null; then
+        mount -o bind "$R/mnt/UDISK/klipper-hi/tools/klipper_cover.sh" \
+            "$R/etc/init.d/klipper" ||
+            echo "klipper_hi: could not cover stock's init script"
+    fi
+    # Through the link in Fluidd's config folder, so Moonraker finds it
+    CFG="$R/mnt/UDISK/printer_data/config/klipper-hi/printer.cfg"
+    [ -e "$CFG" ] || CFG="$R/mnt/UDISK/klipper-hi/config/printer.cfg"
     procd_open_instance
     procd_set_param command "$R/usr/share/klippy-env/bin/python" \
-        "$R/mnt/UDISK/klipper-hi/klipper/klippy/klippy.py" \
-        "$R/mnt/UDISK/klipper-hi/config/printer.cfg" \
+        "$R/mnt/UDISK/klipper-hi/klipper/klippy/klippy.py" "$CFG" \
         -l "$R/mnt/UDISK/printer_data/logs/klippy_hi.log" \
         -a "$R/tmp/klippy_uds"
     procd_close_instance

@@ -35,6 +35,8 @@ STOCK_INIT = hi('/etc/init.d/klipper')
 STOCK_LINK = hi('/etc/rc.d/S55klipper')
 SOCK = hi('/tmp/klippy_uds')
 STOCK_LOG = hi('/mnt/UDISK/printer_data/logs/klippy.log')
+STOCK_CONFIG = hi('/mnt/UDISK/printer_data/config/printer.cfg')
+MOUNTS = hi('/proc/mounts')
 # Ours
 BASE = hi('/mnt/UDISK/klipper-hi')
 SAVED = hi('/mnt/UDISK/klipper-hi-saved')
@@ -42,6 +44,11 @@ NEW_KLIPPY = BASE + '/klipper/klippy/klippy.py'
 NEW_CONFIG = BASE + '/config/printer.cfg'
 NEW_INIT = hi('/etc/init.d/klipper_hi')
 NEW_LINK = hi('/etc/rc.d/S55klipper_hi')
+# Mounted over STOCK_INIT while the new Klipper runs (klipper_hi.init)
+COVER = BASE + '/tools/klipper_cover.sh'
+# Fluidd's config folder shows the new Klipper's settings through this, and
+# the new Klipper is started with this path so Moonraker finds them
+CONFIG_LINK = hi('/mnt/UDISK/printer_data/config/klipper-hi')
 LINK_RECORD = BASE + '/stock_link'
 MANIFEST = BASE + '/stock_files.sha256'
 # The new Klipper's remembered Z (hi_z_align)
@@ -190,8 +197,38 @@ def wait_gone(klippy_path, timeout=20.):
     return True
 
 
+def covered():
+    """Is klipper_cover.sh mounted over stock's init script?"""
+    try:
+        with open(MOUNTS) as f:
+            return any(line.split()[1:2] == [STOCK_INIT] for line in f)
+    except OSError:
+        return False
+
+
+def uncover():
+    """Take klipper_cover.sh off stock's init script, before using it."""
+    for attempt in range(5):
+        if not covered():
+            return
+        subprocess.run(['umount', STOCK_INIT], stdin=subprocess.DEVNULL)
+    raise Fail("Could not take klipper-hi's cover off %s. %s"
+               % (STOCK_INIT, POWER_CYCLE))
+
+
+def cover():
+    """Put the cover back (klipper_hi does this itself at its start)."""
+    if covered() or not os.path.exists(COVER):
+        return
+    res = subprocess.run(['mount', '-o', 'bind', COVER, STOCK_INIT],
+                         stdin=subprocess.DEVNULL)
+    if res.returncode or not covered():
+        say("NOTE: could not cover %s again" % (STOCK_INIT,))
+
+
 def stop_stock():
     say("Stopping stock Klipper...")
+    uncover()
     run_init(STOCK_INIT, 'stop')
     if not wait_gone(STOCK_KLIPPY):
         raise Fail("Stock Klipper did not stop. " + POWER_CYCLE)
@@ -214,6 +251,7 @@ def stop_new(proc=None):
 
 def start_stock():
     say("Starting stock Klipper...")
+    uncover()
     run_init(STOCK_INIT, 'start')
 
 
@@ -350,6 +388,83 @@ def report_ready(name, sock_path):
     say("%s Klipper is ready." % (name,))
 
 
+# ---- Each printer's own values
+
+SAVE_HEADER = (
+    '#*# <---------------------- SAVE_CONFIG ---------------------->\n'
+    '#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n'
+    '#*#\n')
+# What stock measured and saved for this printer (Hi file, the SAVE_CONFIG
+# block of stock's printer.cfg). The owner's six differ a lot.
+PRINTER_VALUES = [
+    ('input_shaper', ('shaper_type_x', 'shaper_freq_x',
+                      'shaper_type_y', 'shaper_freq_y')),
+    ('extruder', ('control', 'pid_kp', 'pid_ki', 'pid_kd')),
+    ('heater_bed', ('max_power',)),
+]
+
+
+def _saved_sections(block):
+    """The SAVE_CONFIG block's lines as [[section, [line, ...]], ...], each
+    line without its '#*# ' and with continuation lines kept as they are."""
+    sections = []
+    for line in block.split('\n'):
+        line = line[4:] if line.startswith('#*# ') else ''
+        if line.startswith('[') and line.rstrip().endswith(']'):
+            sections.append([line.strip()[1:-1].strip(), []])
+        elif line.strip() and sections:
+            sections[-1][1].append(line)
+    return sections
+
+
+def _options(lines):
+    return {l.split('=', 1)[0].strip(): l.split('=', 1)[1].strip()
+            for l in lines if '=' in l and not l[:1].isspace()}
+
+
+def take_printer_values(stock_cfg, our_cfg):
+    """Copy stock's saved input shaper, nozzle PID and bed power into our
+    SAVE_CONFIG block, only where ours has none yet. Returns what it took."""
+    try:
+        with open(stock_cfg) as f:
+            stock = f.read().partition(SAVE_HEADER)
+    except OSError:
+        return []
+    if not stock[1]:
+        return []
+    have = {name: _options(lines) for name, lines
+            in _saved_sections(stock[2])}
+    with open(our_cfg) as f:
+        regular, header, block = f.read().partition(SAVE_HEADER)
+    ours = _saved_sections(block) if header else []
+    taken = []
+    for name, keys in PRINTER_VALUES:
+        add = [k for k in keys if k in have.get(name, {})]
+        section = [s for s in ours if s[0] == name]
+        if section:
+            add = [k for k in add if k not in _options(section[0][1])]
+        if not add:
+            continue
+        if not section:
+            section = [[name, []]]
+            ours.append(section[0])
+        for k in add:
+            section[0][1].append('%s = %s' % (k, have[name][k]))
+            taken.append('[%s] %s = %s' % (name, k, have[name][k]))
+    if not taken:
+        return []
+    lines = []
+    for name, opts in ours:
+        lines += ['#*# [%s]' % (name,)] + ['#*# ' + l for l in opts]
+        lines.append('#*#')
+    text = regular.rstrip('\n') + '\n\n' + SAVE_HEADER + '\n'.join(
+        lines[:-1]) + '\n'
+    with open(our_cfg + '.new', 'w') as f:
+        f.write(text)
+    os.replace(our_cfg + '.new', our_cfg)
+    return taken
+
+
 # ---- Boot link
 
 def require_installed():
@@ -466,7 +581,14 @@ def verify():
     require_installed()
     with open(MANIFEST) as f:
         before = dict(line.rstrip('\n').split('  ', 1)[::-1] for line in f)
-    now = stock_files()
+    # Stock's init script reads as the cover while the new Klipper runs
+    was_covered = covered()
+    uncover()
+    try:
+        now = stock_files()
+    finally:
+        if was_covered:
+            cover()
     if boot() == 'new':
         # Expected while switched to new
         before.pop('/etc/rc.d/S55klipper', None)
@@ -484,6 +606,11 @@ def load_test(lib):
     return subprocess.run([PYTHON, '-c', code, lib],
                           stdout=subprocess.DEVNULL,
                           stderr=subprocess.DEVNULL).returncode == 0
+
+
+def make_config_link():
+    if os.path.isdir(BASE + '/config') and not os.path.lexists(CONFIG_LINK):
+        os.symlink(BASE + '/config', CONFIG_LINK)
 
 
 def install():
@@ -504,6 +631,7 @@ def install():
     if not good:
         raise Fail("No c_helper.so in this package loads on this computer."
                    " Nothing was changed.")
+    uncover()
     before = stock_files()
     tmp = BASE + '.tmp'
     shutil.rmtree(tmp, ignore_errors=True)
@@ -512,6 +640,9 @@ def install():
     shutil.copytree(HERE, tmp + '/tools', ignore=skip)
     if os.path.isdir(package + '/config'):
         shutil.copytree(package + '/config', tmp + '/config')
+        for line in take_printer_values(STOCK_CONFIG,
+                                        tmp + '/config/printer.cfg'):
+            say("Taken from stock's settings: " + line)
     os.mkdir(tmp + '/logs')
     # Klipper rebuilds c_helper.so (and the Hi has no gcc) unless it is newer
     # than every source file, so set the times ourselves
@@ -529,6 +660,8 @@ def install():
     os.rename(tmp, BASE)
     shutil.copyfile(HERE + '/klipper_hi.init', NEW_INIT)
     os.chmod(NEW_INIT, 0o755)
+    os.chmod(COVER, 0o755)
+    make_config_link()
     os.sync()
     say("Installed in %s. The printer still starts stock Klipper." % (BASE,))
     if not os.path.exists(NEW_CONFIG):
@@ -540,7 +673,10 @@ def undo():
     if running(NEW_KLIPPY):
         raise Fail("The new Klipper is still running. Run switch.sh stock,"
                    " power cycle, then run undo again.")
+    uncover()
     set_boot('stock')
+    if os.path.islink(CONFIG_LINK):
+        os.unlink(CONFIG_LINK)
     if os.path.isdir(BASE + '/config'):
         keep = '%s/config-%s' % (SAVED, time.strftime('%Y%m%d-%H%M%S'))
         os.makedirs(SAVED, exist_ok=True)

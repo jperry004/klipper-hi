@@ -2,7 +2,9 @@
 # Runs on a PC:
 #   python3 install/make_update.py OUT.py [BASE]
 # It holds the files of klipper/ and config/ that differ from BASE, the commit
-# or branch the printer was installed from (default: origin/main).
+# or branch the printer was installed from (default: origin/main), all of
+# install/ (as tools/, with /etc/init.d/klipper_hi) and the version that
+# Fluidd shows.
 # Then, on Windows ("cat" instead of "type" on Linux and Mac):
 #   type OUT.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
 import base64
@@ -32,12 +34,32 @@ def git(*args):
     return subprocess.check_output(('git', '-C', REPO) + args).decode().split()
 
 
-def make(names, root=REPO):
+def version():
+    """What Klipper shows as its version: it reads klippy/.version."""
+    try:
+        return subprocess.check_output(
+            ('git', '-C', REPO, 'describe', '--tags', '--always', '--dirty'),
+            stderr=subprocess.DEVNULL).decode().strip()
+    except (OSError, subprocess.CalledProcessError):
+        return '?'
+
+
+def make(names, root=REPO, tools=True):
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w:gz') as tar:
         tar.add(HERE + '/update.py', 'update.py')
         for name in names:
             tar.add(os.path.join(root, name), 'files/' + name)
+        if tools:
+            for name in sorted(os.listdir(HERE)):
+                path = os.path.join(HERE, name)
+                if os.path.isfile(path) and not name.endswith('.pyc'):
+                    tar.add(path, 'files/tools/' + name)
+        data = (version() + '\n').encode()
+        info = tarfile.TarInfo('files/klipper/klippy/.version')
+        info.size = len(data)
+        info.mode = 0o644
+        tar.addfile(info, io.BytesIO(data))
     # Short lines, so it survives a Windows pipe
     data = base64.b64encode(buf.getvalue()).decode()
     return TEXT % '\n'.join(textwrap.wrap(data, 100))
@@ -52,5 +74,5 @@ if __name__ == '__main__':
               'klipper', 'config')))
     with open(sys.argv[1], 'w', newline='\n') as f:
         f.write(make(names))
-    print("Wrote %s with %d files:\n%s"
-          % (sys.argv[1], len(names), '\n'.join(names)))
+    print("Wrote %s (version %s) with install/ and %d files:\n%s"
+          % (sys.argv[1], version(), len(names), '\n'.join(names)))

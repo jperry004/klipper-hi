@@ -20,6 +20,9 @@ if [ -f "$REPO/config/printer.cfg" ]; then
 else
     echo "NOTE: no config/printer.cfg: package can only run the connect test"
 fi
+# Klipper shows this as its version (Fluidd too)
+(cd "$REPO" && git describe --tags --always --dirty 2>/dev/null || echo '?') \
+    > "$PKG/klipper/klippy/.version"
 find "$PKG" \( -name '*.so' -o -name '*.o' -o -name '*.pyc' \
     -o -name __pycache__ \) -exec rm -rf {} +
 # The source list is Klipper's own

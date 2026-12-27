@@ -7,7 +7,58 @@ import sys
 import time
 import unittest
 
-from test_switch_hi_copy import GOOD_RESTART, REPO, HiCopy
+from test_switch_hi_copy import GOOD_RESTART, REPO, STOCK_INIT, HiCopy
+
+sys.path.insert(0, str(REPO / 'install'))
+sys.path.insert(0, str(REPO / 'klipper' / 'klippy'))
+import configfile  # noqa: E402
+import hi_switch  # noqa: E402
+import make_update  # noqa: E402
+
+# Stock's saved settings on a Hi (shape of hi_data/config/printer.cfg, with
+# a nozzle PID like one of the owner's printers has)
+STOCK_SAVED = """[printer]
+kinematics: cartesian
+
+#*# <---------------------- SAVE_CONFIG ---------------------->
+#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.
+#*#
+#*# [heater_bed]
+#*# max_power = 0.750000
+#*#
+#*# [box]
+#*# cut_pos_x = 279.60
+#*#
+#*# [extruder]
+#*# control = pid
+#*# pid_kp = 24.100
+#*# pid_ki = 1.800
+#*# pid_kd = 80.200
+#*#
+#*# [input_shaper]
+#*# shaper_type_x = mzv
+#*# shaper_freq_x = 44.8
+#*# shaper_type_y = zv
+#*# shaper_freq_y = 37.4
+#*#
+#*# [bed_mesh default]
+#*# version = 1
+#*# points =
+#*# \t  0.238000, 0.055000
+#*# \t  0.297000, 0.093000
+#*# x_count = 2
+"""
+
+
+def saved(path):
+    """The SAVE_CONFIG block of a config file, as Klipper reads it."""
+    with open(path) as f:
+        regular, block = configfile.ConfigAutoSave._find_autosave_data(
+            None, f.read())
+    import configparser
+    parser = configparser.RawConfigParser()
+    parser.read_string(block)
+    return {s: dict(parser.items(s)) for s in parser.sections()}
 
 POWER = "power cycle the printer"
 
@@ -53,6 +104,105 @@ class SwitchTest(unittest.TestCase):
         self.assertFalse((self.hi.root / 'mnt/UDISK/klipper-hi').exists())
         # Nothing was started, stopped or sent to the boards
         self.assertEqual(self.hi.events(), [])
+
+    def test_install_takes_the_printers_own_values_and_links_the_config(self):
+        (self.hi.root / 'mnt/UDISK/printer_data/config/printer.cfg'
+         ).write_text(STOCK_SAVED)
+        out = self.ok('install')
+        self.assertIn("Taken from stock's settings: [input_shaper]"
+                      " shaper_freq_x = 44.8", out)
+        base = self.hi.root / 'mnt/UDISK/klipper-hi'
+        self.assertEqual(saved(str(base / 'config/printer.cfg')), {
+            'input_shaper': {'shaper_type_x': 'mzv', 'shaper_freq_x': '44.8',
+                             'shaper_type_y': 'zv', 'shaper_freq_y': '37.4'},
+            'extruder': {'control': 'pid', 'pid_kp': '24.100',
+                         'pid_ki': '1.800', 'pid_kd': '80.200'},
+            'heater_bed': {'max_power': '0.750000'}})
+        link = self.hi.root / 'mnt/UDISK/printer_data/config/klipper-hi'
+        self.assertEqual(os.readlink(str(link)), str(base / 'config'))
+        self.assertTrue(os.access(str(base / 'tools/klipper_cover.sh'),
+                                  os.X_OK))
+        self.ok('undo')
+        self.assertFalse(os.path.lexists(str(link)))
+
+    def test_printer_values_only_where_ours_has_none(self):
+        stock = self.hi.tmp / 'stock.cfg'
+        stock.write_text(STOCK_SAVED)
+        ours = self.hi.tmp / 'ours.cfg'
+        ours.write_text("[printer]\n\n" + hi_switch.SAVE_HEADER
+                        + "#*# [input_shaper]\n#*# shaper_freq_x = 51.0\n"
+                        "#*#\n#*# [hi_z_align]\n#*# top_position = 304.18\n"
+                        "#*#\n#*# [bed_mesh default]\n#*# points =\n"
+                        "#*# \t  0.1, 0.2\n#*# x_count = 2\n")
+        taken = hi_switch.take_printer_values(str(stock), str(ours))
+        self.assertNotIn('[input_shaper] shaper_freq_x = 44.8', taken)
+        self.assertEqual(len(taken), 8, taken)
+        values = saved(str(ours))
+        self.assertEqual(values['input_shaper']['shaper_freq_x'], '51.0')
+        self.assertEqual(values['input_shaper']['shaper_type_x'], 'mzv')
+        self.assertEqual(values['hi_z_align'], {'top_position': '304.18'})
+        self.assertEqual(values['bed_mesh default']['points'],
+                         '\n0.1, 0.2')
+        self.assertEqual(values['heater_bed'], {'max_power': '0.750000'})
+        # Twice changes nothing
+        text = ours.read_text()
+        self.assertEqual(hi_switch.take_printer_values(str(stock),
+                                                       str(ours)), [])
+        self.assertEqual(ours.read_text(), text)
+        # A stock config without a block, or none at all
+        stock.write_text("[printer]\n")
+        self.assertEqual(hi_switch.take_printer_values(str(stock),
+                                                       str(ours)), [])
+        self.assertEqual(hi_switch.take_printer_values(
+            str(self.hi.tmp / 'none.cfg'), str(ours)), [])
+
+    def test_restarting_stock_restarts_the_new_one(self):
+        self.ok('install')
+        self.ok('switch', 'new')
+        self.hi.new()
+        self.hi.boot_new()
+        init = self.hi.root / 'etc/init.d/klipper'
+        self.assertNotEqual(init.read_text(), STOCK_INIT)
+        # What Creality's programs and Fluidd's menu run
+        self.hi.run_init('klipper', 'restart')
+        self.hi.run_init('klipper', 'stop')
+        self.hi.run_init('klipper', 'start')
+        self.assertEqual(self.hi.events(), ['stop new', 'start new'] * 2)
+        self.assertEqual(self.hi.stock_running(), [])
+        self.assertTrue(self.hi.new_running())
+        # verify reads the real stock file and leaves the cover on
+        self.ok('switch', 'verify')
+        self.assertNotEqual(init.read_text(), STOCK_INIT)
+        self.hi.clear_events()
+        self.ok('switch', 'stock', '--board-restart')
+        self.assertEqual(self.hi.events(), ['stop new', 'start stock']
+                         + GOOD_RESTART + ['start stock'])
+        self.assertEqual(init.read_text(), STOCK_INIT)
+        self.assertTrue(self.hi.stock_running())
+        self.assertEqual(self.hi.new_running(), [])
+        self.ok('switch', 'verify')
+        self.hi.clear_events()
+        self.hi.run_init('klipper', 'restart')
+        self.assertEqual(self.hi.events(), ['stop stock', 'start stock'])
+
+    def test_update_file_carries_the_tools_and_the_version(self):
+        import base64
+        import io
+        import re
+        import tarfile
+        text = make_update.make(['config/macros.cfg'])
+        data = re.search(r'DATA = """\n(.*)\n"""', text, re.S).group(1)
+        tar = tarfile.open(fileobj=io.BytesIO(base64.b64decode(data)))
+        names = tar.getnames()
+        for name in ('update.py', 'files/config/macros.cfg',
+                     'files/tools/hi_switch.py', 'files/tools/klipper_hi.init',
+                     'files/tools/klipper_cover.sh',
+                     'files/klipper/klippy/.version'):
+            self.assertIn(name, names)
+        self.assertTrue(tar.getmember('files/tools/klipper_cover.sh').mode
+                        & 0o100)
+        self.assertEqual(tar.extractfile('files/klipper/klippy/.version')
+                         .read().decode().strip(), make_update.version())
 
     def test_undo_while_set_to_new_restores_stock_and_keeps_config(self):
         self.ok('install')

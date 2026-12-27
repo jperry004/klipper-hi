@@ -107,6 +107,8 @@ procd_set_param() {
     shift
     CMD="$*"
 }
+# OpenWrt's default, which an init script may replace
+restart() { stop; start; }
 procd_close_instance() {
     echo "start new" >> "$HI_ROOT/events"
     $CMD >/dev/null 2>&1 &
@@ -115,6 +117,13 @@ procd_close_instance() {
 . "$script"
 case $action in
     start) if [ -n "${USE_PROCD:-}" ]; then start_service; else start; fi ;;
+    restart)
+        if [ -n "${USE_PROCD:-}" ]; then
+            sh "$HI_ROOT/etc/rc.common" "$script" stop
+            sh "$HI_ROOT/etc/rc.common" "$script" start
+        else
+            restart
+        fi ;;
     stop)
         if [ -n "${USE_PROCD:-}" ]; then
             echo "stop new" >> "$HI_ROOT/events"
@@ -124,6 +133,31 @@ case $action in
             stop
         fi ;;
 esac
+'''
+
+# Stand-ins for mount -o bind and umount of one file: the mount point gets the
+# file's content until umount, and $HI_ROOT/proc/mounts lists it
+MOUNT = r'''
+import os, shutil, sys
+root = os.environ['HI_ROOT']
+mounts = root + '/proc/mounts'
+lines = open(mounts).read().splitlines() if os.path.exists(mounts) else []
+if os.path.basename(sys.argv[0]) == 'mount':
+    assert sys.argv[1:3] == ['-o', 'bind'], sys.argv
+    src, dst = sys.argv[3:5]
+    assert os.path.isfile(src) and os.path.isfile(dst)
+    shutil.copyfile(dst, '%s/proc/under.%d' % (root, len(lines)))
+    shutil.copyfile(src, dst)
+    lines.append('udisk %s ext4 rw 0 0' % dst)
+else:
+    dst = sys.argv[1]
+    at = [i for i, l in enumerate(lines) if l.split()[1] == dst]
+    if not at:
+        sys.exit(1)
+    shutil.copyfile('%s/proc/under.%d' % (root, at[-1]), dst)
+    del lines[at[-1]]
+with open(mounts, 'w') as f:
+    f.write(''.join(l + '\n' for l in lines))
 '''
 
 MCU_UTIL = r'''
@@ -169,7 +203,7 @@ class HiCopy:
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix='hi_'))
         self.root = self.tmp / 'root'
         r = self.root
-        for d in ('etc/init.d', 'etc/rc.d', 'usr/bin', 'tmp', 'dev',
+        for d in ('etc/init.d', 'etc/rc.d', 'usr/bin', 'tmp', 'dev', 'proc',
                   'usr/share/klipper/klippy', 'usr/share/klippy-env/bin',
                   'usr/share/moonraker', 'mnt/UDISK/printer_data/logs',
                   'mnt/UDISK/printer_data/config'):
@@ -202,8 +236,15 @@ class HiCopy:
         (self.package / 'lib').mkdir()
         shutil.copy(str(host_c_helper()),
                     str(self.package / 'lib' / 'c_helper-softfp.so'))
+        bin_dir = self.tmp / 'bin'
+        bin_dir.mkdir()
+        for name in ('mount', 'umount'):
+            p = bin_dir / name
+            p.write_text('#!%s\n%s' % (sys.executable, MOUNT))
+            p.chmod(0o755)
         self.env = dict(os.environ, HI_ROOT=str(r), HI_SETTLE_TIMEOUT='3',
-                        HI_READY_TIMEOUT='30', HI_MCU_UTIL_TIMEOUT='3')
+                        HI_READY_TIMEOUT='30', HI_MCU_UTIL_TIMEOUT='3',
+                        PATH='%s:%s' % (bin_dir, os.environ['PATH']))
         self.env.pop('MCU_UTIL', None)
 
     def script(self, path, text):
