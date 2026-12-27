@@ -1,6 +1,7 @@
 # Pause on a motor fault, Cancel pauses first, load and unload, cold grab,
 # buzzer and ramming: real prints on the live fake Hi.
 # Slow: set FAKE_HI_SKIP_LIVE=1 to run only the fast checks.
+import contextlib
 import os
 import pathlib
 import sys
@@ -12,6 +13,7 @@ import unittest
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import test_hi_config as hi_config  # noqa: E402
+from fakehi.klipper_api import KlipperError  # noqa: E402
 from fakehi.motors import ERR_TRACKING  # noqa: E402
 
 MAKE_CONFIG = hi_config.make_config
@@ -304,6 +306,22 @@ class ExtrasTest(unittest.TestCase):
             self.assertTrue([z for z in low if abs(z - 9.) < .3], low)
             self.assertEqual(p.machine.heaters_on(), [])
             self.clean(p)
+
+    def test_restart_with_a_warm_nozzle(self):
+        # Klipper itself leaves a heater on that runs below 5%, and then the
+        # board stops itself
+        with self.printer() as p:
+            p.gcode("M104 S34")
+            self.until(p, lambda: p.query('extruder')['temperature'] > 33.)
+            self.until(p, lambda: .001 < p.query('extruder')['power'] < .045)
+            with contextlib.suppress(KlipperError):
+                p.gcode("RESTART")
+            time.sleep(6.)
+            p.klippy.connect()
+            self.until(p, lambda: self.state(p) != 'startup')
+            self.assertEqual(self.state(p), 'ready', p.klippy.output[-5:])
+            self.assertEqual(p.machine.shutdowns, [])
+            self.assertEqual(p.machine.heaters_on(), [])
 
     def test_nozzle_clean(self):
         with self.printer() as p:

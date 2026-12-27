@@ -49,6 +49,9 @@ Only acts while printing a file.
 - `HI_Z_GUARD_RESET`: learn the normal height again, after a nozzle or bed change.
 - Not possible here: stock's "soft contact" check. Those numbers come from Creality's own probe code.
 
+## Heaters at a restart: `[hi_restart]`
+Turns the heaters fully off when Klipper restarts itself (`RESTART`, `SAVE_CONFIG`). Klipper leaves a heater on that runs below 5%, and then the board stops itself. No commands, no settings.
+
 ## Shared probe pins: `[hi_io_remap]` (agent 4)
 Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a lock.
 - `acquire(owner)`: raises `printer.command_error` if someone else has them.
