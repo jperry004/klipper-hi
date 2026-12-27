@@ -159,7 +159,8 @@ def main(argv):
     for rel, number, what, text in hits:
         print("%s:%d: %s%s" % (rel, number, what,
                                ": " + text if text else ""))
-    files = sum(len(n) for t, d, n in os.walk(args.folder))
+    files = sum(len(n) for t, d, n in os.walk(args.folder)
+                if '.git' not in os.path.relpath(t, args.folder).split(os.sep))
     if hits:
         print("FAILED: %d hits in %d files." % (len(hits), files))
         if not args.scan:
