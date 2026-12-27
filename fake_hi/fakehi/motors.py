@@ -88,9 +88,18 @@ class Motor:
         # Raw parameter values (function 06) as the Hi's motors answered
         # them at start-up (Hi log). Ids not in the log answer "not
         # readable" (06 af, K2 docs).
+        # After a power-on some of them differ: the motors start with those
+        # (Hi log, power_on), and stock's 19 writes are the only ones they
+        # take here (stock_writes).
         with open(PARAMS_FILE) as f:
-            table = json.load(f)['params'].get('0x%02x' % (addr,), {})
+            data = json.load(f)
+        key = '0x%02x' % (addr,)
+        table = dict(data['params'].get(key, {}))
+        table.update(data['power_on'].get(key, {}))
         self.params = {int(k, 16): bytes.fromhex(v) for k, v in table.items()}
+        self.stock_writes = {int(k, 16): bytes.fromhex(v) for k, v
+                             in data['stock_writes'].get(key, {}).items()}
+        self.writes = []
         self.enabled = True
 
     def status(self):
@@ -282,6 +291,11 @@ class MotorBus:
             elif pid == FAL_PARAM:
                 self.traffic.broken("motor 0x%02x parameter 0x5e (speed loop"
                                     " FAL) written" % (m.addr,))
+            elif m.stock_writes.get(pid) != bytes(data[2:]):
+                self.traffic.broken("motor 0x%02x setting 0x%02x written with"
+                                    " %s, not stock's value"
+                                    % (m.addr, pid, bytes(data[2:]).hex()))
+            m.writes.append((pid, bytes(data[2:])))
             m.params[pid] = bytes(data[2:])
             reply(bytes(data[2:]))  # RAM write, echoed (Hi log)
         elif func == FUNC_PARAM and sub == 0x03:

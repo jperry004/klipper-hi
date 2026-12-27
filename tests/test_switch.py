@@ -4,6 +4,7 @@
 import os
 import subprocess
 import sys
+import time
 import unittest
 
 from test_switch_hi_copy import GOOD_RESTART, REPO, HiCopy
@@ -114,7 +115,7 @@ class SwitchTest(unittest.TestCase):
         self.hi.boot_stock()
         cases = [dict(printing='printing'), dict(printing='paused'),
                  dict(targets={'extruder': 0, 'heater_bed': 60}),
-                 dict(state='shutdown'), dict(state='startup')]
+                 dict(state='startup')]
         for case in cases:
             with self.subTest(**case):
                 self.hi.stock(**case)
@@ -122,6 +123,53 @@ class SwitchTest(unittest.TestCase):
                 self.assertIn('could not confirm', out)
                 self.assertEqual(self.hi.events(), [])
                 self.assertTrue(self.link('S55klipper'))
+
+    def test_board_restart_after_a_stop(self):
+        # Shutdown or a config error: it can't print or heat, so no idle
+        # check. That is what brings it back without a power cycle.
+        for state in ('shutdown', 'error'):
+            with self.subTest(state=state):
+                hi = HiCopy()
+                self.addCleanup(hi.close)
+                self.assertEqual(hi.run('install')[0], 0)
+                self.assertEqual(hi.run('switch', 'new')[0], 0)
+                hi.new(state=state, targets={'extruder': 200,
+                                             'heater_bed': 0})
+                hi.boot_new()
+                hi.self_reset()
+                run = subprocess.Popen(
+                    hi.command('switch', 'new', '--board-restart'),
+                    env=hi.env, stdout=subprocess.PIPE,
+                    stderr=subprocess.STDOUT)
+                # Once stopped, the new Klipper comes back ready and cold
+                end = time.monotonic() + 30
+                while 'stop new' not in hi.events():
+                    self.assertLess(time.monotonic(), end)
+                    time.sleep(0.05)
+                hi.new()
+                out = run.communicate(timeout=120)[0].decode()
+                self.assertEqual(run.returncode, 0, out)
+                self.assertIn("New Klipper is in %s" % (state,), out)
+                self.assertEqual(hi.events(), [
+                    'stop new', 'start stock', 'stop stock',
+                    'mcu_util /dev/ttyS2 -c', 'mcu_util /dev/ttyS4 -c',
+                    'mcu_util /dev/ttyS3 -c', 'mcu_util /dev/ttyS2 -s',
+                    'mcu_util /dev/ttyS4 -s', 'mcu_util /dev/ttyS3 -s',
+                    'start new'])
+                self.assertTrue(hi.new_running())
+                self.assertEqual(hi.stock_running(), [])
+
+    def test_board_restart_refused_from_new_while_printing(self):
+        self.ok('install')
+        self.ok('switch', 'new')
+        for case in (dict(printing='printing'), dict(state='startup')):
+            with self.subTest(**case):
+                self.hi.new(**case)
+                self.hi.boot_new()
+                out = self.refused('switch', 'stock', '--board-restart')
+                self.assertIn('could not confirm', out)
+                self.assertEqual(self.hi.events(), [])
+                self.hi.run_init('klipper_hi', 'stop')
 
     def test_board_that_does_not_answer(self):
         for broken in ('fail', 'hang'):

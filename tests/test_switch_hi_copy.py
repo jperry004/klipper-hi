@@ -74,6 +74,12 @@ while True:
     conn.close()
 '''
 
+# The new Klipper for tests that need no fake boards: same API, state in
+# new.json
+NEW_KLIPPY = (STOCK_KLIPPY
+              .replace("root = sys.argv[1]", "root = os.environ['HI_ROOT']")
+              .replace("/stock.json", "/new.json"))
+
 STOCK_INIT = r'''#!/bin/sh /etc/rc.common
 START=55
 start() {
@@ -209,6 +215,31 @@ class HiCopy:
         (self.root / 'stock.json').write_text(json.dumps(
             {'state': state, 'print': printing,
              'targets': targets or {'extruder': 0, 'heater_bed': 0}}))
+
+    def new(self, state='ready', printing='standby', targets=None):
+        """Swap the installed new Klipper for a stand-in, with this state."""
+        (self.root / 'new.json').write_text(json.dumps(
+            {'state': state, 'print': printing,
+             'targets': targets or {'extruder': 0, 'heater_bed': 0}}))
+        self.script('mnt/UDISK/klipper-hi/klipper/klippy/klippy.py',
+                    NEW_KLIPPY)
+
+    def boot_new(self):
+        """What a power cycle with the new Klipper set to boot leaves."""
+        subprocess.check_call(
+            ['sh', str(self.root / 'etc/rc.common'),
+             str(self.root / 'etc/init.d/klipper_hi'), 'start'],
+            env=self.env)
+        end = time.monotonic() + 10
+        while not (self.root / 'tmp/klippy_uds').exists():
+            assert time.monotonic() < end
+            time.sleep(0.05)
+        self.clear_events()
+
+    def run_init(self, name, action):
+        subprocess.check_call(
+            ['sh', str(self.root / 'etc/rc.common'),
+             str(self.root / 'etc/init.d' / name), action], env=self.env)
 
     def mcu(self, behaviour):
         (self.root / 'mcu.json').write_text(json.dumps(behaviour))

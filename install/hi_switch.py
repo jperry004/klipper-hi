@@ -406,7 +406,14 @@ def switch(target, board_restart):
     else:
         raise Fail("No Klipper is running, so no board restart is possible."
                    " Run without --board-restart, then power cycle.")
-    check_idle(SOCK, current)
+    # After a stop (shutdown) or a config error Klipper can't print or heat,
+    # and a board restart is what brings it back without a power cycle
+    state = klipper_state(SOCK)
+    if state in ('shutdown', 'error'):
+        say("%s Klipper is in %s: it can't print or heat." % (
+            current.capitalize(), state))
+    else:
+        check_idle(SOCK, current)
     set_boot(target)
     say("The printer now starts %s Klipper at boot." % (target,))
     say("Board restart.")
