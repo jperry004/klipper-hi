@@ -9,10 +9,12 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import test_hi_config as hi_config  # noqa: E402
+from fakehi import machine  # noqa: E402
 from fakehi.klipper_api import KlipperError  # noqa: E402
 from fakehi.motors import ERR_TRACKING  # noqa: E402
 
@@ -322,6 +324,22 @@ class ExtrasTest(unittest.TestCase):
             self.assertEqual(self.state(p), 'ready', p.klippy.output[-5:])
             self.assertEqual(p.machine.shutdowns, [])
             self.assertEqual(p.machine.heaters_on(), [])
+
+    def test_setup_of_a_new_printer(self):
+        # As it is after the install: nothing calibrated, only stock's number
+        with mock.patch.object(machine, 'Z_TOP', 304.18), \
+                hi_config.Printer(z_pos=None, top=None, zmax=294.68) as p:
+            with contextlib.suppress(KlipperError):
+                p.gcode("HI_SETUP BED=40 SOAK=1")
+            time.sleep(6.)
+            p.klippy.connect()
+            self.until(p, lambda: self.state(p) != 'startup')
+            self.assertEqual(self.state(p), 'ready', p.klippy.output[-5:])
+            z = p.query('hi_z_align')
+            self.assertTrue(z['calibrated'])
+            self.assertAlmostEqual(z['top_position'], 304.18, delta=.03)
+            self.assertEqual(p.machine.shutdowns, [])
+            self.clean(p)
 
     def test_nozzle_clean(self):
         with self.printer() as p:

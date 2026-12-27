@@ -1,9 +1,11 @@
 # Install, switch, undo and the board restart rules, on a pretend copy of
 # the Hi's files. No printer and no fake boards needed.
 # Run from the repo root: python3 -m unittest discover tests
+import io
 import os
 import subprocess
 import sys
+import tarfile
 import time
 import unittest
 
@@ -13,6 +15,7 @@ sys.path.insert(0, str(REPO / 'install'))
 sys.path.insert(0, str(REPO / 'klipper' / 'klippy'))
 import configfile  # noqa: E402
 import hi_switch  # noqa: E402
+import make_installer  # noqa: E402
 import make_update  # noqa: E402
 
 # Stock's saved settings on a Hi (shape of hi_data/config/printer.cfg, with
@@ -124,6 +127,48 @@ class SwitchTest(unittest.TestCase):
                                   os.X_OK))
         self.ok('undo')
         self.assertFalse(os.path.lexists(str(link)))
+
+    def one_paste(self):
+        """Run make_installer's file like `python -` over SSH does."""
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode='w:gz') as tar:
+            tar.add(str(self.hi.package), 'klipper-hi-package')
+        python = self.hi.root / 'usr/share/klippy-env/bin/python'
+        res = subprocess.run([str(python), '-'], env=self.hi.env,
+                             input=make_installer.text(data.getvalue()
+                                                       ).encode(),
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             timeout=200)
+        self.assertFalse((self.hi.root
+                          / 'mnt/UDISK/klipper-hi-package').exists())
+        return res.returncode, res.stdout.decode()
+
+    def test_one_paste_install(self):
+        # A stand-in for the new Klipper: there are no boards here
+        self.hi.new_in_package()
+        self.hi.boot_stock()
+        code, out = self.one_paste()
+        self.assertEqual(code, 0, out)
+        self.assertIn("New Klipper is ready.", out)
+        self.assertIn("HI_SETUP", out.strip().splitlines()[-1])
+        self.assertEqual(self.hi.events(), GOOD_RESTART + ['start new'])
+        self.assertTrue(self.link('S55klipper_hi'))
+        self.assertFalse(self.link('S55klipper'))
+        # Again: it is there already
+        code, out = self.one_paste()
+        self.assertEqual(code, 1, out)
+        self.assertIn("Already installed", out)
+
+    def test_one_paste_install_not_in_a_print(self):
+        self.hi.stock(printing='printing')
+        self.hi.boot_stock()
+        code, out = self.one_paste()
+        self.assertEqual(code, 1, out)
+        self.assertIn("a print is running", out)
+        self.assertIn("Nothing was changed.", out)
+        self.assertEqual(self.hi.stock_snapshot(), self.before)
+        self.assertFalse((self.hi.root / 'mnt/UDISK/klipper-hi').exists())
+        self.assertEqual(self.hi.events(), [])
 
     def test_printer_values_only_where_ours_has_none(self):
         stock = self.hi.tmp / 'stock.cfg'

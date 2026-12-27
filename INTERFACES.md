@@ -59,6 +59,7 @@ Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a
 
 ## Macros (`config/macros.cfg`, `config/ramming.cfg`)
 - `CANCEL_PRINT`: the first one only pauses. A second one really cancels, but not within 5 seconds. `FORCE=1` cancels at once.
+- `HI_SETUP`: once per printer, with an empty plate, and again after a plate of another thickness. Heats the bed, cleans the nozzle, runs `HI_Z_TOP_FIND` and `SAVE_CONFIG`.
 - `NOZ_CLEAR`: cleans the nozzle like stock does. It presses the hot tip on the pad behind the plate, rubs it through the brush next to it, and rests it on the pad until 120 C. Then it waits for the bed over the chute. The nozzle stays at 120 C for `G28 Z` and the mesh.
 - `GRAB_FILAMENT`: turns the gears 4 mm on a cold nozzle so they grip the filament. Runs by itself when filament is pushed in while the nozzle is cold.
 - `LOAD_MATERIAL`, `QUIT_MATERIAL`: load and unload by hand, at 220 C or the nozzle's target if that is higher. These are the stock names, which HelixScreen's buttons use. They take no parameters, because the screen would ask for them in a pop-up. HelixScreen's Creality Hi preset expects the part fan as `output_pin fan0`; it finds our `fan` by itself.

@@ -265,6 +265,13 @@ class HiCopy:
         self.script('mnt/UDISK/klipper-hi/klipper/klippy/klippy.py',
                     NEW_KLIPPY)
 
+    def new_in_package(self):
+        """The same stand-in, but before it is installed."""
+        (self.root / 'new.json').write_text(json.dumps(
+            {'state': 'ready', 'print': 'standby',
+             'targets': {'extruder': 0, 'heater_bed': 0}}))
+        (self.package / 'klipper/klippy/klippy.py').write_text(NEW_KLIPPY)
+
     def boot_new(self):
         """What a power cycle with the new Klipper set to boot leaves."""
         subprocess.check_call(

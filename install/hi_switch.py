@@ -691,6 +691,22 @@ def install():
         say("No printer config in this package: only connect_test.sh works.")
 
 
+def setup():
+    """A new printer in one go: install, switch, restart the boards."""
+    try:
+        check_idle(SOCK, "stock")
+    except Fail as e:
+        raise Fail("%s Nothing was changed." % (e,))
+    install()
+
+    def go():
+        switch('new', True)
+        say("One thing left, once, with an empty plate: type HI_SETUP in"
+            " Fluidd's console. It cleans the nozzle, finds the height of the"
+            " bed and saves it, in about 10 minutes.")
+    return detached('switch', go)
+
+
 def undo():
     require_installed()
     if running(NEW_KLIPPY):
@@ -876,6 +892,9 @@ def main(argv):
             find_mcu_util()
             lock = locked()  # noqa: F841
             return detached('connect_test', connect_test)
+        elif cmd == 'setup' and not args:
+            lock = locked()  # noqa: F841
+            return setup()
         elif cmd in ('install', 'undo') and not args:
             lock = locked()  # noqa: F841
             install() if cmd == 'install' else undo()

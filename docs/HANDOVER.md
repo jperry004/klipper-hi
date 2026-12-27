@@ -179,9 +179,9 @@ If the first layer is off: babysteps, `Z_OFFSET_APPLY_PROBE`, `SAVE_CONFIG`. The
 The macros are the owner's `creality-hi-ramming`, unchanged, and proven on hundreds of his parts. **No tests needed.** The one part that flew off backwards here was a hollow 20 mm box on a bed that was still 55 C: too low and too warm.
 
 ### 10. One-paste install for the next printers
-One file and one pasted line that: checks stock is idle, installs, takes over the printer's own values (3), makes the link (5), switches with a board restart, waits until it is ready. Then one command, `HI_SETUP`, for an empty plate: home X/Y, go to the middle, `HI_Z_TOP_FIND`, `SAVE_CONFIG`. Going back stays `switch.sh stock --board-restart`. The package needs `ziglang` to build Klipper's C helper for the Hi (`install/make_package.sh`).
+Built: `install/make_installer.py` makes one file for one pasted line, and `HI_SETUP` finds and saves the bed height (`install/README.md`). It passes on the copy of the Hi's files and on the fake Hi.
 
-**Done when** install, use and going back pass on the copy of the Hi's files. The second printer comes after the test printer has run for a week or two, and only when the owner says so.
+**Done when** it worked on the second printer. That one comes after the test printer has run for a week or two, and only when the owner says so.
 
 ### 11. Measure input shaping
 The boards only know the old accelerometer commands, so Klipper's `lis2dw.py` can't be used. K2-OpenKlipper's `lis2dw_k2.py` speaks them and works with Klipper's normal `SHAPER_CALIBRATE`: bring it over as `hi_lis2dw.py`, keep its licence notice. Two sensors, pins and axes in `hi_data/config/printer.cfg` (`[lis2dw x]` on the nozzle board, `[lis2dw y]` on the bed board, `[resonance_tester]`). The fake needs SPI and these commands.

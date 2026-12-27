@@ -2,25 +2,35 @@
 
 **The connect test, with a board restart both ways, passed once on one real Hi (2026-12-26). The new Klipper printed its first part there on 2026-12-27.**
 
-## Make the package (PC, Linux or Git Bash)
+## A new printer in one paste (PC, Linux or Git Bash)
     pip install ziglang
-    sh install/make_package.sh
+    python3 install/make_installer.py install_hi.py
 
-## On the Hi (over SSH)
-Copy `klipper-hi-package.tar.gz` to `/mnt/UDISK/`, then:
+Then, with the printer on and idle, on Windows (`cat` instead of `type` elsewhere):
+
+    type install_hi.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
+
+It refuses in a print or with a heater on. It installs, takes over the printer's own input shaper, nozzle PID and bed power, restarts the boards and starts the new Klipper. After that, once, with an empty plate, type `HI_SETUP` in Fluidd's console: it finds the height of the bed and saves it. Tested on a copy of the Hi's files and on the fake Hi, not yet on a printer.
+
+Back to stock: `sh switch.sh stock --board-restart` in `/mnt/UDISK/klipper-hi/tools`.
+
+## The same in steps
+`sh install/make_package.sh` makes `klipper-hi-package.tar.gz`. Copy it to `/mnt/UDISK/` on the Hi, then:
 
     cd /mnt/UDISK && tar xzf klipper-hi-package.tar.gz
     sh klipper-hi-package/tools/install.sh
     cd /mnt/UDISK/klipper-hi/tools
 
-Installing changes nothing at boot.
+Installing changes nothing at boot. The commands below do.
 
 ## Update a printer that already runs the new Klipper (PC)
     python3 install/make_update.py update.py
 
 It holds the files of `klipper/` and `config/` that differ from `origin/main` (or from another commit you name), all of `install/` and the version Fluidd shows. For the printers installed from `f50b756`:
 
-    python3 install/make_update.py update.py f50b756 Then, on Windows (`cat` instead of `type` elsewhere), with the printer idle:
+    python3 install/make_update.py update.py f50b756
+
+Then, on Windows (`cat` instead of `type` elsewhere), with the printer idle:
 
     type update.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
 
