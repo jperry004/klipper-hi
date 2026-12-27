@@ -427,7 +427,21 @@ class Machine:
                 self.traffic.note("fake: %s disconnected (board_lost)"
                                   % (sc.lost_board,))
 
-    # ---- TMC2208 uart (Z and Z1 drivers, Hi file)
+    # ---- TMC2208 uart (Z, Z1 and extruder drivers, Hi file)
+    def driver_fault(self, mcu, uart, gstat):
+        """A TMC2208 that reset itself (GSTAT reset, datasheet: it then has
+        its power-on registers) or reports an error (GSTAT drv_err/uv_cp)."""
+        found = [k for k in self.tmc_regs if k[:2] == (mcu, uart)]
+        assert found, (mcu, uart, sorted(self.tmc_regs))
+        for key in found:
+            regs = self.tmc_regs[key]
+            if gstat & 1:
+                for reg in list(regs):
+                    if reg not in (TMC_IFCNT, TMC_IOIN):
+                        regs[reg] = 0
+            regs[TMC_GSTAT] = gstat
+        self.traffic.note("fake: driver %s %s GSTAT=%d" % (mcu, uart, gstat))
+
     def tmc_transfer(self, mcu, uart, write, read):
         bits = int.from_bytes(write, 'little')
         nbytes = (len(write) * 8) // 10

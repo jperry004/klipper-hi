@@ -20,7 +20,7 @@ Read from one Hi's config and `klippy.log` unless marked **K2**. Anything marked
 - Stall pins: X PA8, Y PA6. **Not the home switches.** Stock most likely uses them to notice a motor fault.
 - Stock sets both motors to stall mode 1 before homing and mode 2 after.
 - Electrical values: X R 0.6, L 0.001, Ke 0.101859. Y R 0.78, L 0.0014, Ke 0.098676.
-- **After a power-on the motors run on other settings than stock prints with.** Stock corrects 19 of them at its first start after every power-on (Hi log: the same 19 in all 21 logged starts, on 5 printers; `hi_data/log_excerpts/motors_after_power_on.txt`). It writes them to the motors' working memory only (function `06 01`), so they are gone at the next power-off. A restart of Klipper or of the boards doesn't lose them. **The new Klipper doesn't do this yet** (`docs/HANDOVER.md`, package 1).
+- **After a power-on the motors run on other settings than stock prints with.** Stock corrects 19 of them at its first start after every power-on (Hi log: the same 19 in all 21 logged starts, on 5 printers; `hi_data/log_excerpts/motors_after_power_on.txt`). It writes them to the motors' working memory only (function `06 01`), so they are gone at the next power-off. A restart of Klipper or of the boards doesn't lose them. `hi_motor` does the same at every wake: it reads each of them and writes only those that differ (`HI_MOTOR_SETTINGS` shows them). Byte for byte the same as stock on the fake Hi; not yet tried on a printer after a power-on.
 
   | Motor | Setting | Meaning (K2 docs) | After power-on | Stock writes | Bytes |
   |---|---|---|---|---|---|

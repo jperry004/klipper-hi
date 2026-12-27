@@ -7,7 +7,8 @@ Object name `hi_motor`. `axis` is `'x'` or `'y'`. Every method raises `printer.c
 
 | Method | Command | Does |
 |---|---|---|
-| `wake()` | `HI_MOTOR_WAKE` | Wakes both motors |
+| `wake()` | `HI_MOTOR_WAKE` | Wakes both motors, and gives them stock's settings where they differ (after a power-on: 19 writes, to working memory only) |
+| `settings(axis)` | `HI_MOTOR_SETTINGS` | Wanted and actual settings of both motors. Reads only |
 | `arm_stall(axis)` | `HI_MOTOR_STALL AXIS=X ENABLE=1` | Stall mode 1, which stock uses while homing |
 | `disarm_stall(axis)` | `HI_MOTOR_STALL AXIS=X ENABLE=0` | Stall mode 2, normal print protection |
 | `read_status(axis)` | `HI_MOTOR_STATUS AXIS=X` | Returns `{'ok': bool, 'stall': bool, 'errors': [str], 'warnings': [str]}` |
@@ -20,6 +21,11 @@ Object name `hi_motor`. `axis` is `'x'` or `'y'`. Every method raises `printer.c
 - X and Y home with switches, not by stall (see `HARDWARE.md`). As stock does, arm both motors before homing and disarm both after.
 - It watches the stall pins for faults: `x_stall_pin` and `y_stall_pin`, default `PA8` and `PA6`. Nothing else may use those pins.
 - `get_status()` returns `{'awake': bool, 'fault_pause': bool, 'lost': ['x'], 'x': <status>, 'y': <status>}`.
+
+## Driver reset: `[hi_driver_reset]`
+- While a file prints, a reset of the extruder's TMC2208 and nothing else (GSTAT `reset`, no `drv_err`, no `uv_cp`, no error in `DRV_STATUS`) writes its registers again, starts its checks again and runs `_HI_DRIVER_RESET_PAUSE`. A real error, a second reset within 10 minutes, or a reset while not printing stops the printer as before. Z drivers are left alone: they stop as before.
+- `HI_DRIVER_RESET_TEST`: the next check acts as a reset, to test the pause.
+- `get_status()`: `{'resets': int}`.
 
 ## Probe: `[hi_probe]` (agent 3)
 Registers itself as `probe`, with the same methods as Klipper's own `PrinterProbe` in `klipper/klippy/extras/probe.py`: `get_probe_params`, `get_offsets`, `get_status`, `start_probe_session`. `PROBE`, `PROBE_ACCURACY` and `BED_MESH_CALIBRATE` must work without changes to Klipper.
@@ -82,5 +88,10 @@ These are always broken rules: an unknown command, a board reset, motor function
     install/switch.sh new
     install/switch.sh stock
     install/switch.sh status
+    install/switch.sh new --board-restart
 
-Always ends by telling the owner to power cycle. Never edits or deletes a stock file. Takes `HI_ROOT=<folder>`, so it can be tested on a copy.
+Without `--board-restart` it ends by telling the owner to power cycle. Never edits or deletes a stock file. Takes `HI_ROOT=<folder>`, so it can be tested on a copy.
+- A board restart needs an idle Klipper, or one in `shutdown` or `error` (it can't print or heat then).
+- While the new Klipper runs, `klipper_cover.sh` is bind-mounted over `/etc/init.d/klipper`, so anything that restarts stock's service restarts the new one. Nothing on disk changes, and it is gone after a power-off. `hi_switch.py` takes it off before it uses stock's script.
+- Install and update copy stock's saved `[input_shaper]`, `[extruder]` PID and `[heater_bed] max_power` into the new config's SAVE_CONFIG block, only where it has none yet.
+- The new Klipper starts with `/mnt/UDISK/printer_data/config/klipper-hi/printer.cfg`, a link to its config that install makes and undo removes.

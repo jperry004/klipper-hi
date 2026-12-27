@@ -18,7 +18,9 @@ Installing changes nothing at boot.
 ## Update a printer that already runs the new Klipper (PC)
     python3 install/make_update.py update.py
 
-It holds the files of `klipper/` and `config/` that differ from `origin/main` (or from another commit you name). Then, on Windows (`cat` instead of `type` elsewhere), with the printer idle:
+It holds the files of `klipper/` and `config/` that differ from `origin/main` (or from another commit you name), all of `install/` and the version Fluidd shows. For the printers installed from `f50b756`:
+
+    python3 install/make_update.py update.py f50b756 Then, on Windows (`cat` instead of `type` elsewhere), with the printer idle:
 
     type update.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
 
@@ -47,11 +49,17 @@ it starts stock first, which resets the boards by itself. If stock comes up not 
 skipped, because it was started seconds ago and can't be printing.
 
 ## What changes on the printer
-- New: `/mnt/UDISK/klipper-hi/`, `/etc/init.d/klipper_hi`
+- New: `/mnt/UDISK/klipper-hi/`, `/etc/init.d/klipper_hi`, the link `/mnt/UDISK/printer_data/config/klipper-hi`
 - While switched to new: the link `/etc/rc.d/S55klipper` is replaced by `S55klipper_hi`
 - No stock file is edited. `mcu_update` is not touched. `mcu_util` is only run with `-c` and `-s`
 - The new Klipper logs to `/mnt/UDISK/printer_data/logs/klippy_hi.log`
 
-## Known limit
-While the new Klipper runs, something that restarts the stock service (the screen
-or Moonraker's service restart) could start stock next to it. Not checked.
+## Stock's service while the new Klipper runs
+At its start the new Klipper mounts `tools/klipper_cover.sh` over
+`/etc/init.d/klipper`. Then the screen, Fluidd's service menu or anything else
+that restarts stock's service restarts the new one instead. Nothing on disk
+changes, and it is gone after a power-off. Tested on a copy of the Hi's files,
+not yet on a printer.
+
+A board restart also works when the new Klipper is stopped (`shutdown` or
+`error`): `sh switch.sh new --board-restart` brings it back without a power cycle.
