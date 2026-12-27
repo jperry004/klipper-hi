@@ -259,9 +259,11 @@ class ExtrasTest(unittest.TestCase):
             self.until(p, lambda: not sensor()['filament_detected'], 10.)
             time.sleep(2.)
             start = e()
-            p.gcode("GRAB_FILAMENT")
-            time.sleep(1.)
-            self.assertAlmostEqual(e(), start, delta=.01)
+            # HelixScreen's Hi build would run it before every load
+            self.assertNotIn('gcode_macro grab_filament',
+                             p.query('configfile')['settings'])
+            self.assertIn('gcode_macro load_material',
+                          p.query('configfile')['settings'])
             # Pushed in by hand with a cold nozzle: the gears turn 4 mm
             self.filament(p, True)
             self.until(p, lambda: e() > start + 3.9, 10.)
