@@ -232,9 +232,9 @@ class ExtrasTest(unittest.TestCase):
             self.assertFalse(self.said(p, "Paused, not cancelled"))
             self.assertEqual(p.machine.heaters_on(), [])
             # Ramming is off
-            with self.assertRaises(Exception):
-                p.gcode("REMOVE_PART_DYNAMIC CENTER_X=130 CENTER_Y=100"
-                        " TOP_Z=40")
+            objects = p.klippy.request('objects/list', {})['objects']
+            self.assertIn('gcode_macro CANCEL_PRINT', objects)
+            self.assertNotIn('gcode_macro REMOVE_PART_DYNAMIC', objects)
             self.clean(p)
 
     def test_pause_left_over_from_before(self):
