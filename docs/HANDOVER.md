@@ -90,6 +90,7 @@ Address and private paths come from the owner, not from this repo.
 | 11 | Measure input shaping | printer | medium |
 | 12 | Faster print start | printer | optional |
 | 13 | The owner's own tools | his private repos | medium |
+| 14 | Public release in a new repo: [PUBLIC_RELEASE.md](PUBLIC_RELEASE.md) | nothing to start | large |
 
 Order: 1 to 5 and 7 in **one** update, then 8, then one visit (section 7), then 10 and 13. 6 fits in anywhere. 11 and 12 last.
 
