@@ -10,7 +10,8 @@ End code:
 
     END_PRINT
 
-These are the names OrcaSlicer and Creality Print use. `START_PRINT` homes,
+The plain Creality Hi profiles of OrcaSlicer and Creality Print already use
+these. `START_PRINT` homes,
 cleans the nozzle and probes the bed by itself when the slicer's code has not
 done it. Files already sliced for the stock Hi mostly work too.
 

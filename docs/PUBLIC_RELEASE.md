@@ -127,3 +127,5 @@ It writes the tree of section 3 for REF into FOLDER: `klipper/`, `config/`, `ins
 Copy FOLDER over a clone of the new repo, commit, push a branch. A tag `v*` there builds `install_hi.py` and `SHA256SUMS` and makes a draft release.
 
 `HI_RELEASE_FILE=install_hi.py python3 -m unittest discover -s tests -p test_release_file.py` tries a built file on the copy of the Hi's files.
+
+`tests/test_slicer_files.py` runs the file check on both sliced files in `fake_hi/samples/`, with this repo's options and with the release's. Both pass.
