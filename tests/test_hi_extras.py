@@ -248,6 +248,53 @@ class ExtrasTest(unittest.TestCase):
             p.wait('paused')
             self.clean(p)
 
+    def test_no_filament(self):
+        with self.printer() as p:
+            # No print starts without it
+            self.filament(p, False)
+            time.sleep(2.)
+            p.start(START % "" + LONG)
+            p.wait('error')
+            self.assertIn("No filament", p.query('print_stats')['message'])
+            self.assertEqual(p.machine.heaters_on(), [])
+            self.filament(p, True)
+            time.sleep(2.)
+            # It runs out in a print that is hotter than 220 C
+            self.printing(p)
+            p.gcode("M104 S230")
+            time.sleep(1.)
+            self.filament(p, False)
+            p.wait('paused')
+            with self.assertRaises(Exception) as e:
+                p.gcode("RESUME")
+            self.assertIn("No filament", str(e.exception))
+            self.assertTrue(p.query('pause_resume')['is_paused'])
+            self.assertEqual(p.query('extruder')['target'], 140.)
+            # New filament, loaded as hot as the print
+            before = p.machine.pos['e']
+            self.filament(p, True)
+            time.sleep(2.)
+            self.assertAlmostEqual(p.machine.pos['e'], before, delta=.01)
+            peak = [0.]
+            done = threading.Event()
+
+            def watch():
+                while not done.wait(.05):
+                    peak[0] = max(peak[0], p.machine.temperatures()['nozzle'])
+            thread = threading.Thread(target=watch, daemon=True)
+            thread.start()
+            p.gcode("LOAD_MATERIAL")
+            done.set()
+            thread.join(10.)
+            self.assertGreater(peak[0], 228.)
+            self.assertAlmostEqual(p.machine.pos['e'], before + 66., delta=.1)
+            self.assertEqual(p.query('extruder')['target'], 140.)
+            p.gcode("RESUME")
+            time.sleep(2.)
+            self.assertEqual(p.query('print_stats')['state'], 'printing')
+            self.assertEqual(p.query('extruder')['target'], 230.)
+            self.clean(p)
+
     def test_grab_load_and_unload(self):
         with self.printer() as p:
             def e():
