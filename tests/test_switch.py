@@ -156,6 +156,25 @@ class SwitchTest(unittest.TestCase):
         self.assertEqual(hi_switch.take_printer_values(
             str(self.hi.tmp / 'none.cfg'), str(ours)), [])
 
+    def test_saved_values_count(self):
+        # Klipper ignores a saved value that the file itself has too
+        ours = self.hi.tmp / 'ours.cfg'
+        block = (hi_switch.SAVE_HEADER + "#*# [extruder]\n#*# pid_kp = 24.1\n"
+                 "#*#\n#*# [hi_probe]\n#*# z_offset = 0.05\n")
+        ours.write_text("[extruder]\npid_kp: 23.565\npid_ki: 1.765\n\n"
+                        "[heater_bed]\npid_kp: 20\n\n"
+                        "[hi_probe]\n# Hi file: 0\nz_offset: 0\n\n" + block)
+        for i in range(2):
+            hi_switch.use_saved_values(str(ours))
+            self.assertEqual(ours.read_text(),
+                             "[extruder]\n#pid_kp: 23.565\npid_ki: 1.765\n\n"
+                             "[heater_bed]\npid_kp: 20\n\n"
+                             "[hi_probe]\n# Hi file: 0\n#z_offset: 0\n\n"
+                             + block)
+        ours.write_text("[printer]\n")
+        hi_switch.use_saved_values(str(ours))
+        self.assertEqual(ours.read_text(), "[printer]\n")
+
     def test_power_on_waits_for_the_storage_and_the_boards(self):
         """The Hi runs its start scripts side by side. Stock's waits for
         fstab and mcu_update (DEPEND), so ours must too."""

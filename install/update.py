@@ -53,6 +53,7 @@ def update():
             os.replace(hs.NEW_INIT + '.new', hs.NEW_INIT)
     for line in hs.take_printer_values(hs.STOCK_CONFIG, hs.NEW_CONFIG):
         hs.say("Taken from stock's settings: " + line)
+    hs.use_saved_values(hs.NEW_CONFIG)
     # So Fluidd can show and edit the new Klipper's settings
     hs.make_config_link()
     os.sync()

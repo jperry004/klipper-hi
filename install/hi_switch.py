@@ -13,6 +13,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -465,6 +466,27 @@ def take_printer_values(stock_cfg, our_cfg):
     return taken
 
 
+def use_saved_values(our_cfg):
+    """Klipper ignores a saved value while the file itself has that option
+    too. So comment those out, as its own SAVE_CONFIG does."""
+    with open(our_cfg) as f:
+        regular, header, block = f.read().partition(SAVE_HEADER)
+    saved = {(name, key) for name, lines in _saved_sections(block)
+             for key in _options(lines)}
+    out, section = [], None
+    for line in regular.splitlines(True):
+        head = re.match(r'\[([^]]+)\]', line)
+        if head:
+            section = head.group(1).strip()
+        option = re.match(r'(\w+)\s*[:=]', line)
+        if option and (section, option.group(1)) in saved:
+            line = '#' + line
+        out.append(line)
+    with open(our_cfg + '.new', 'w') as f:
+        f.write(''.join(out) + header + block)
+    os.replace(our_cfg + '.new', our_cfg)
+
+
 # ---- Boot link
 
 def require_installed():
@@ -643,6 +665,7 @@ def install():
         for line in take_printer_values(STOCK_CONFIG,
                                         tmp + '/config/printer.cfg'):
             say("Taken from stock's settings: " + line)
+        use_saved_values(tmp + '/config/printer.cfg')
     os.mkdir(tmp + '/logs')
     # Klipper rebuilds c_helper.so (and the Hi has no gcc) unless it is newer
     # than every source file, so set the times ourselves
