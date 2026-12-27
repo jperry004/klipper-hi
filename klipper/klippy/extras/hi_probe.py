@@ -39,10 +39,13 @@
 #   max_probe_travel
 #       Maximum descent below the starting Z for a normal (non-G28) probe.
 #       10 mm is K2 prtouch max_dis_bef_g28 default (K2 value).
+#   hotend_fan, hotend_fan_speed
+#       The nozzle's heater_fan runs at this speed while probing. 0.65 is the
+#       Hi config's prth_min_fans.
 #   pres_cfg_regs, pres_tri_fter, pres_ded_tkms, pres_release_timeout
 #       K2 prtouch_open defaults (not in the Hi config yet).
 # Unsupported Hi [prtouch_v3] keys (prth_dbg_ippt, prth_msg_show,
-# prth_tmp_comp, prth_max_chps, prth_min_fans) are deliberately not read;
+# prth_tmp_comp, prth_max_chps) are deliberately not read;
 # remove them from the [hi_probe] section rather than having them ignored.
 
 import logging
@@ -77,6 +80,17 @@ DEFAULT_MAX_PROBE_TRAVEL = 10.0
 # samples_tolerance=0.1 stops them on the fake. Owner confirmed 2026-12-25.
 MIN_SAMPLES = 2
 MAX_SAMPLES_TOLERANCE = 0.1
+# The sensor reacts to a change in load. If it starts while the nozzle still
+# rests on the bed, lifting off reads as the next touch (real Hi, 2026-12-27).
+# So let the nozzle hang still first, and start again if it reads early.
+SETTLE_TIME = 0.15
+ARM_TRIES = 3
+# With a hot nozzle the sensor sometimes feels a touch in the air, just as the
+# nozzle starts down again (real Hi, 2026-12-27: 2 of 13). Stock then feels
+# again (its ZHOME), so do the same, after a longer wait. Something really
+# lying on the bed is there every time.
+EARLY_TRIES = 10
+EARLY_WAIT = 1.
 
 
 class _ProbeSessionGuard:
@@ -204,7 +218,15 @@ class HiProbeEndstopWrapper:
         self._acquired = False
         self._streams_active = False
         self._results = []
+        # Stock slows the nozzle fan while it feels for the bed. Hi config
+        # [prtouch_v3] prth_min_fans
+        self.hotend_fan = config.get('hotend_fan', None)
+        self.hotend_fan_speed = config.getfloat('hotend_fan_speed', 0.65,
+                                                above=0., maxval=1.)
+        self._fan_was = None
         self._pre_force_z = None
+        # Set while HI_Z_TOP_FIND feels for the bed
+        self._lowest = None
 
     def _handle_mcu_identify(self):
         toolhead = self.printer.lookup_object('toolhead')
@@ -255,11 +277,18 @@ class HiProbeEndstopWrapper:
         if not self._acquired:
             self.remap.acquire(REMAP_OWNER)
             self._acquired = True
+            if self.hotend_fan:
+                fan = self.printer.lookup_object(self.hotend_fan)
+                self._fan_was = fan.fan_speed
+                fan.fan_speed = min(self._fan_was, self.hotend_fan_speed)
 
     def _safe_release(self):
         if not self._acquired:
             return
         self._acquired = False
+        if self._fan_was is not None:
+            fan = self.printer.lookup_object(self.hotend_fan)
+            fan.fan_speed, self._fan_was = self._fan_was, None
         try:
             self.remap.release(REMAP_OWNER)
         except Exception:
@@ -315,6 +344,21 @@ class HiProbeEndstopWrapper:
                 logging.warning("hi_probe: stop_prtouch_step failed")
         self._streams_active = False
 
+    def _arm(self, toolhead):
+        reactor = self.printer.get_reactor()
+        warmup = (self.dead_samples + 8) * SAMPLE_PERIOD
+        toolhead.wait_moves()
+        for attempt in range(ARM_TRIES):
+            reactor.pause(reactor.monotonic() + SETTLE_TIME)
+            self._start_streams()
+            reactor.pause(reactor.monotonic() + warmup)
+            if not self.query_endstop(toolhead.get_last_move_time()):
+                return
+            self._stop_streams()
+        raise self.printer.command_error(
+            "hi_probe: probe already triggered after arming (early reading),"
+            " %d times; not moving" % (ARM_TRIES,))
+
     def _wait_swap_release(self):
         reactor = self.printer.get_reactor()
         deadline = reactor.monotonic() + self.release_timeout
@@ -335,6 +379,7 @@ class HiProbeEndstopWrapper:
         # bounded relative to the physical start position.
         toolhead = self.printer.lookup_object('toolhead')
         self._pre_force_z = toolhead.get_position()[2]
+        self._lowest = gcmd.get_float('LOWEST', None, minval=-5., maxval=0.)
         self._acquire()
         return self
 
@@ -365,6 +410,8 @@ class HiProbeEndstopWrapper:
             phys_start = start_z - offset
             allowed = max(0.0, phys_start - self.probe_minimum_z)
             target = start_z - allowed
+        elif self._lowest is not None:
+            target = self._lowest
         else:
             target = max(self.probe_minimum_z,
                          start_z - self.max_probe_travel)
@@ -385,35 +432,44 @@ class HiProbeEndstopWrapper:
                 "hi_probe: probe start Z=%.3f is at or below the travel"
                 " limit Z=%.3f" % (start_z, target_z))
         ok = False
-        started = False
         try:
-            self._start_streams()
-            started = True
-            reactor = self.printer.get_reactor()
-            warmup = (self.dead_samples + 8) * SAMPLE_PERIOD
-            if warmup:
-                reactor.pause(reactor.monotonic() + warmup)
-            print_time = toolhead.get_last_move_time()
-            if self.query_endstop(print_time):
-                raise self.printer.command_error(
-                    "hi_probe: probe already triggered after arming"
-                    " (early reading); not moving")
             movepos = list(start_pos)
             movepos[2] = target_z
-            speed = self.param_helper.get_probe_params(gcmd)['probe_speed']
+            params = self.param_helper.get_probe_params(gcmd)
             check_movement = (not phoming.check_probe_first_home(gcmd))
-            ppos = phoming.probing_move(
-                self.mcu_endstop, movepos, speed,
-                check_movement=check_movement)
-            trigger_z = ppos[2]
-            # Convert a G28 force-raised coordinate back to the real Z frame.
-            trigger_phys_z = trigger_z - self._g28_offset(gcmd, start_z)
-            if self.max_trigger_z is not None and \
-                    trigger_phys_z > self.max_trigger_z:
-                raise self.printer.command_error(
-                    "hi_probe: probe triggered at Z=%.4f, above the"
-                    " early-trigger limit Z=%.4f"
-                    % (trigger_phys_z, self.max_trigger_z))
+            for attempt in range(1, EARLY_TRIES + 1):
+                self._arm(toolhead)
+                moved = True
+                try:
+                    ppos = phoming.probing_move(
+                        self.mcu_endstop, movepos, params['probe_speed'],
+                        check_movement=check_movement)
+                except self.printer.command_error as e:
+                    if 'prior to movement' not in str(e):
+                        raise
+                    moved = False
+                    ppos = toolhead.get_position()
+                trigger_z = ppos[2]
+                # Convert a G28 force-raised coordinate back to the real Z
+                # frame.
+                trigger_phys_z = trigger_z - self._g28_offset(gcmd, start_z)
+                if moved and (self._lowest is not None
+                              or self.max_trigger_z is None
+                              or trigger_phys_z <= self.max_trigger_z):
+                    break
+                if attempt == EARLY_TRIES:
+                    raise self.printer.command_error(
+                        "hi_probe: probe triggered at Z=%.4f, above the"
+                        " early-trigger limit Z=%.4f"
+                        % (trigger_phys_z, self.max_trigger_z))
+                self._stop_streams()
+                gcmd.respond_info("Probe: felt something at Z=%.2f, above the"
+                                  " bed. Trying again" % (trigger_phys_z,))
+                toolhead.manual_move([None, None, start_z],
+                                     params['lift_speed'])
+                toolhead.wait_moves()
+                reactor = self.printer.get_reactor()
+                reactor.pause(reactor.monotonic() + EARLY_WAIT)
             offsets = self.probe_offsets.get_offsets()
             self._results.append(
                 manual_probe.create_probe_result(ppos, offsets))
@@ -422,7 +478,7 @@ class HiProbeEndstopWrapper:
             self._safe_release()
             raise
         finally:
-            if started or self._streams_active:
+            if self._streams_active:
                 self._stop_streams()
         if ok:
             if not self._wait_swap_release():

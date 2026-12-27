@@ -27,7 +27,7 @@ TEST_CFG = FAKE_HI / "samples" / "test_printer.cfg"
 INTERFACE_SCENARIOS = [
     'normal', 'motor_no_wake', 'motor_no_answer', 'x_fault',
     'endstop_never', 'endstop_already', 'probe_early', 'probe_never',
-    'probe_uneven', 'board_lost', 'heater_cold', 'z_switch_dead']
+    'probe_uneven', 'probe_false', 'board_lost', 'heater_cold', 'z_switch_dead']
 
 
 def make(scenario='normal'):

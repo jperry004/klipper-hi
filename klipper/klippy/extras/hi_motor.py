@@ -14,6 +14,7 @@
 import logging
 import termios
 
+import mcu
 import serial
 
 from . import hi_motor_proto as proto
@@ -34,6 +35,11 @@ STALL_RELEASE_TIME = 0.3
 # while printing (PR #1 review), since nothing else would catch it. Owner
 # confirmed this behaviour on 2026-12-25.
 MISSED_REPLIES_WARN = 3
+# X's switch is on the nozzle board and its motor on the main board, so
+# Klipper stops homing when one of them is late. Its limit of 25 ms is too
+# short for the Hi's computer: 1 of 4 homings failed on a real Hi (2026-12-27).
+# In this time X moves 3 mm at its homing speed.
+HOMING_LINK_TIMEOUT = 0.1
 
 
 class HiMotor:
@@ -59,6 +65,7 @@ class HiMotor:
                            'errors': [], 'warnings': []} for a in ADDRS}
         self._setup_wake_pins(config)
         self._setup_stall_pins(config)
+        mcu.TRSYNC_TIMEOUT = max(mcu.TRSYNC_TIMEOUT, HOMING_LINK_TIMEOUT)
         self.printer.load_object(config, 'idle_timeout')
         self.printer.load_object(config, 'stepper_enable')
         self.printer.register_event_handler('klippy:ready', self._ready)

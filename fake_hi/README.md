@@ -35,6 +35,7 @@ Extra options (all optional, the fixed command line still works): `--dicts DIR` 
 | `probe_early` | the nozzle probe triggers 1.5 mm above the bed |
 | `probe_never` | the probe never triggers |
 | `probe_uneven` | each probe touch lands up to 0.4 mm off, at random |
+| `probe_false` | with a hot nozzle, one in four touches is felt in the air, just as the nozzle starts down. A print must still work |
 | `board_lost` | `bed_mcu` stops talking 1 s after the test file starts |
 | `heater_cold` | the nozzle heater gets power but doesn't heat |
 

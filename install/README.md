@@ -1,6 +1,6 @@
 # Switch between stock and new Klipper
 
-**The connect test, with a board restart both ways, passed once on one real Hi (2026-12-26). The new Klipper has not moved or heated anything on a printer yet.**
+**The connect test, with a board restart both ways, passed once on one real Hi (2026-12-26). The new Klipper printed its first part there on 2026-12-27.**
 
 ## Make the package (PC, Linux or Git Bash)
     pip install ziglang
@@ -14,6 +14,15 @@ Copy `klipper-hi-package.tar.gz` to `/mnt/UDISK/`, then:
     cd /mnt/UDISK/klipper-hi/tools
 
 Installing changes nothing at boot.
+
+## Update a printer that already runs the new Klipper (PC)
+    python3 install/make_update.py update.py
+
+It holds the files of `klipper/` and `config/` that differ from `origin/main` (or from another commit you name). Then, on Windows (`cat` instead of `type` elsewhere), with the printer idle:
+
+    type update.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
+
+It keeps the calibration, puts the old files in `before-update-<date>/`, and restarts Klipper but not the boards. A `RESTART` alone is not enough after changed `hi_*.py` files. It also links the settings into Fluidd's config folder, as `klipper-hi`.
 
 | Command | Does |
 |---|---|

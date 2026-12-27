@@ -4,6 +4,7 @@ import pathlib
 import sys
 import types
 import unittest
+from unittest import mock
 
 KLIPPY = pathlib.Path(__file__).parents[1] / "klipper" / "klippy"
 sys.path.insert(0, str(KLIPPY))
@@ -321,6 +322,8 @@ class FakeHoming:
         if not self.script:
             raise CommandError("No trigger on probe after full movement")
         z = self.script.pop(0)
+        if z == 'no move':
+            raise CommandError("Probe triggered prior to movement")
         if z is None:
             toolhead.pos[2] = float(pos[2])
             raise CommandError("No trigger on probe after full movement")
@@ -815,19 +818,64 @@ class BadReadingTest(unittest.TestCase):
             env.gcode.commands['PROBE'](gcmd(env))
         self.assertEqual(env.homing.calls, 0)
         self.assertEqual(env.toolhead.moves, [])
-        self.assertEqual(sent_count(env.nozzle_mcu, 'stop_prtouch_pres'), 1)
+        self.assertEqual(sent_count(env.nozzle_mcu, 'stop_prtouch_pres'),
+                         hi_probe.ARM_TRIES)
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
 
+    def test_one_early_reading_starts_again(self):
+        env = make_probe()
+        env.homing.script = [0.1]
+        early = [True]
+        env.probe.mcu_probe.query_endstop = \
+            lambda print_time: bool(early) and early.pop()
+        env.gcode.commands['PROBE'](gcmd(env))
+        self.assertEqual(env.homing.calls, 1)
+        self.assertEqual(sent_count(env.nozzle_mcu, 'start_prtouch_pres'), 2)
+
     def test_trigger_above_default_early_limit_is_rejected(self):
         env = make_probe()
-        env.homing.script = [1.0]
+        env.homing.script = [1.0] * hi_probe.EARLY_TRIES
         with self.assertRaisesRegex(CommandError, 'early-trigger limit'):
             env.gcode.commands['PROBE'](gcmd(env))
-        self.assertEqual(env.homing.calls, 1)
+        self.assertEqual(env.homing.calls, hi_probe.EARLY_TRIES)
         self.assertEqual(env.probe.mcu_probe._results, [])
         self.assertEqual(env.remap.release_calls, ['hi_probe'])
         self.assertIsNone(env.remap.owner)
+
+    def test_false_touch_in_the_air_is_tried_again(self):
+        env = make_probe()
+        env.homing.script = [1.6, 0.1]
+        env.gcode.commands['PROBE'](gcmd(env))
+        self.assertEqual(env.homing.calls, 2)
+        self.assertEqual([coord for coord, speed in env.toolhead.moves],
+                         [[None, None, 5.]])
+        self.assertAlmostEqual(env.probe.get_status(0.)['last_z_result'], 0.1)
+
+    def test_touch_before_moving_is_tried_again(self):
+        env = make_probe()
+        env.homing.script = ['no move', 0.1]
+        env.gcode.commands['PROBE'](gcmd(env))
+        self.assertEqual(env.homing.calls, 2)
+        self.assertAlmostEqual(env.probe.get_status(0.)['last_z_result'], 0.1)
+
+    def test_fan_is_slow_only_while_probing(self):
+        env = make_probe({'hotend_fan': 'heater_fan hotend_fan'})
+        fan = env.printer.objects['heater_fan hotend_fan'] = mock.Mock(
+            fan_speed=1.)
+        seen = []
+        real = env.homing.probing_move
+        env.homing.probing_move = lambda *a, **k: (seen.append(fan.fan_speed),
+                                                   real(*a, **k))[1]
+        for script, error in (([0.1], None), ([None], 'No trigger')):
+            env.homing.script = script
+            if error is None:
+                env.gcode.commands['PROBE'](gcmd(env))
+            else:
+                with self.assertRaisesRegex(CommandError, error):
+                    env.gcode.commands['PROBE'](gcmd(env))
+            self.assertEqual(fan.fan_speed, 1.)
+        self.assertEqual(seen, [.65, .65])
 
     def test_mesh_bad_reading_releases_pins(self):
         env = make_probe()

@@ -11,6 +11,7 @@ from unittest import mock
 KLIPPY = pathlib.Path(__file__).parents[1] / "klipper" / "klippy"
 sys.path.insert(0, str(KLIPPY))
 
+import mcu  # noqa: E402
 from extras import hi_motor  # noqa: E402
 from extras import hi_motor_proto as proto  # noqa: E402
 
@@ -182,6 +183,10 @@ class MotorTest(unittest.TestCase):
     def poll(self):
         self.line.sent.clear()
         self.motor._poll(self.now)
+
+    def test_homing_gives_the_boards_more_time(self):
+        # Klipper's own 25 ms was too short on a real Hi
+        self.assertEqual(mcu.TRSYNC_TIMEOUT, 0.1)
 
     def test_wake_holds_the_address_pins_then_puts_them_back(self):
         before = dict(self.levels)
