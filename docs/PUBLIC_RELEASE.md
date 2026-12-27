@@ -115,3 +115,15 @@ Everything else can be ready before that. Until the gates are passed the repo st
 | Who answers issues? | README: no support promised |
 
 **Done when** the new repo holds one clean commit, the draft release has a tested `install_hi.py`, the docs are complete, the scan is clean, and only the gates of section 7 are open.
+
+## 10. Making a release
+
+Built in pull request 21. In this repo:
+
+    python3 tools/export_release.py REF FOLDER --words WORDS.txt
+
+It writes the tree of section 3 for REF into FOLDER: `klipper/`, `config/`, `install/` (without its README), `LICENSE`, `HARDWARE.md`, and then every file of `release/` over it at the same path. So `release/config/options.cfg` (all options off) replaces the owner's `config/options.cfg`, and `release/.github/workflows/release.yml` is the new repo's Action. Then it scans the tree and removes it again on any hit. The scan never prints a private word, only its line number in the list.
+
+Copy FOLDER over a clone of the new repo, commit, push a branch. A tag `v*` there builds `install_hi.py` and `SHA256SUMS` and makes a draft release.
+
+`HI_RELEASE_FILE=install_hi.py python3 -m unittest discover -s tests -p test_release_file.py` tries a built file on the copy of the Hi's files.

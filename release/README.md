@@ -1,0 +1,80 @@
+# creality-hi-klipper
+
+Mainline Klipper for the Creality Hi 3D printer. On the printer it is called
+**klipper-hi**.
+
+> **Beta. Use at your own risk.** A mistake can drive the nozzle into the bed
+> or lock up the printer until you turn it off and on. No support is promised.
+>
+> **The CFS (the multi-colour box) is not supported.** It prints in one
+> colour, from the spool holder.
+
+Not affiliated with Creality or the Klipper project.
+
+## What it is
+
+It puts Klipper v0.14.0 on the Hi next to Creality's own Klipper. Creality's
+files are never edited. You can switch back to stock at any time
+([GOING_BACK.md](GOING_BACK.md)).
+
+It is for people who know Klipper, can use SSH, and want mainline Klipper on
+their Hi. If you want things to just work, stay on stock.
+
+## What works
+
+Tested on one real Hi:
+
+- Homing, levelling, finding the bed with the nozzle sensor
+- Bed mesh, bed soak and nozzle cleaning before each print
+- Printing parts from normal sliced files
+- Pause, resume and cancel
+- A fault of an X or Y motor pauses the print
+- The buzzer
+- Switching between stock and klipper-hi, with a board restart both ways
+
+It takes over what stock measured for your printer: input shaper, nozzle PID
+and bed power.
+
+## What is missing or untested
+
+- **CFS:** not supported.
+- **Creality's own screen and app:** don't start prints from them. They send
+  stock commands that klipper-hi doesn't have.
+- **Measuring input shaping:** not possible yet. It uses the values stock saved.
+- **Timelapse:** not supported.
+- **Untested on a real printer:** starting by itself after a power-on, many
+  jobs in a row, the one-paste install, load and unload, filament runout,
+  full speed, a restart from Fluidd, other touchscreen programs.
+- **Other board firmware:** it was tested with one set of board firmware. The
+  installer stops on any other ([HARDWARE.md](HARDWARE.md)).
+
+## Read next
+
+- [INSTALL.md](INSTALL.md): install it
+- [USING.md](USING.md): slicer, pause, cancel, filament, first layer, options
+- [GOING_BACK.md](GOING_BACK.md): back to stock
+- [HARDWARE.md](HARDWARE.md): boards, pins and motor details
+- [CHANGELOG.md](CHANGELOG.md)
+
+Found a problem? Open an issue. Remove serial numbers and addresses from logs
+first.
+
+## Credits
+
+By the klipper-hi contributors. Built on:
+
+- [Klipper](https://github.com/Klipper3d/klipper) v0.14.0, by Kevin O'Connor
+  and others (`klipper/`)
+- [K2-OpenKlipper](https://github.com/grant0013/K2-OpenKlipper) by Hark Tech
+  and Grant Harkness: the X/Y motor protocol and the nozzle probe
+  (`hi_motor.py`, `hi_motor_proto.py`, `hi_probe.py`, `hi_probe_mcu.py`)
+- [Jacob10383's K2 Plus custom firmware](https://github.com/Jacob10383/k2-plus-custom-firmware),
+  parts of which are in K2-OpenKlipper's motor code
+- [k2-vanilla](https://github.com/night-gnida/k2-vanilla-public)
+
+Each file keeps its own copyright notice.
+
+## Licence
+
+GPL-3.0, see [LICENSE](LICENSE). Creality's closed files are not included and
+will not be.

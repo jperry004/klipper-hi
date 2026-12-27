@@ -10,7 +10,7 @@ Then, with the printer on and idle, on Windows (`cat` instead of `type` elsewher
 
     type install_hi.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
 
-It refuses in a print or with a heater on. It installs, takes over the printer's own input shaper, nozzle PID and bed power, restarts the boards and starts the new Klipper. After that, once, with an empty plate, type `HI_SETUP` in Fluidd's console: it finds the height of the bed and saves it. Tested on a copy of the Hi's files and on the fake Hi, not yet on a printer.
+It refuses in a print or with a heater on, and on board firmware other than the tested one (`HARDWARE.md`). Add `--untested-boards` after the `-` to go on anyway. It installs, takes over the printer's own input shaper, nozzle PID and bed power, restarts the boards and starts the new Klipper. After that, once, with an empty plate, type `HI_SETUP` in Fluidd's console: it finds the height of the bed and saves it. Tested on a copy of the Hi's files and on the fake Hi, not yet on a printer.
 
 Back to stock: `sh switch.sh stock --board-restart` in `/mnt/UDISK/klipper-hi/tools`.
 

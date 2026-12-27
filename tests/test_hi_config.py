@@ -75,7 +75,7 @@ def make_config(folder, z_pos=150., top=310., zmax=None):
                             "[hi_z_align]\ntop_position: %g\n" % (top,))
     path = os.path.join(folder, "printer.cfg")
     pathlib.Path(path).write_text(text)
-    for name in ("macros.cfg", "ramming.cfg"):
+    for name in ("macros.cfg", "options.cfg", "ramming.cfg"):
         shutil.copy(str(ROOT / "config" / name), folder)
     # Stock's record_z_pos: the fake starts at z=150 (fake_hi/README.md)
     if z_pos is not None:
@@ -163,7 +163,7 @@ class FastTest(unittest.TestCase):
         with self.assertRaises(Error):
             remap.acquire('b')
         remap.release('b')
-        self.assertEqual(remap.get_status(0.)['owner'], 'a')
+        self.assertEqual(remap.get_status(0.)['holder'], 'a')
         remap.release('a')
         remap.release('a')
         remap.acquire('b')

@@ -3,7 +3,7 @@
 # Klipper sets the targets to 0, but a heater that runs below 5% keeps that
 # power: heaters.py skips the change as too small. Then nobody refreshes the
 # pin, and after 3 seconds the board stops itself. On a Hi only a board restart
-# or a power cycle brings it back. Seen on a real Hi (2026-12-27): SAVE_CONFIG
+# or a power cycle brings it back. Seen on a real Hi: SAVE_CONFIG
 # with the nozzle at 120 C and 1.4%.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.

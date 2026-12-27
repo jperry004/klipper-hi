@@ -6,6 +6,8 @@
 # Then, with the printer on and idle, on Windows ("cat" instead of "type" on
 # Linux and Mac):
 #   type OUT.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
+# Add --untested-boards after the "-" to install on board firmware that
+# klipper-hi was not tested with.
 import base64
 import os
 import subprocess
@@ -24,7 +26,7 @@ DATA = """
 shutil.rmtree(PACKAGE, ignore_errors=True)
 tarfile.open(fileobj=io.BytesIO(base64.b64decode(DATA))).extractall(FOLDER)
 code = subprocess.call([sys.executable, PACKAGE + '/tools/hi_switch.py',
-                        'setup'])
+                        'setup'] + sys.argv[1:])
 shutil.rmtree(PACKAGE)
 sys.exit(code)
 '''

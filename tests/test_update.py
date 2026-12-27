@@ -67,6 +67,12 @@ class UpdateTest(unittest.TestCase):
             f.write(SAVED)
         with open(str(base / "config/macros.cfg"), 'a') as f:
             f.write("\n[gcode_macro OLD_ONE]\ngcode:\n")
+        # This printer's own choice, which an update keeps
+        options = base / "config/options.cfg"
+        mine = options.read_text().replace(
+            "cancel_pauses_first: 1", "cancel_pauses_first: 0")
+        self.assertNotEqual(mine, options.read_text())
+        options.write_text(mine)
         hi.boot_stock()
         hi.env.update(HI_SETTLE_TIMEOUT='30', HI_READY_TIMEOUT='60')
         code, out = hi.run('switch', 'new', '--board-restart')
@@ -75,7 +81,7 @@ class UpdateTest(unittest.TestCase):
 
         def update():
             # As it comes through "type FILE | ssh": Windows line ends
-            text = make_update.make(["config/macros.cfg",
+            text = make_update.make(["config/macros.cfg", "config/options.cfg",
                                      "config/printer.cfg"], str(work))
             run = subprocess.run(
                 [str(hi.root / "usr/share/klippy-env/bin/python"), "-"],
@@ -87,6 +93,8 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("UPDATED", out)
         self.assertIn("296.000 mm (calibrated)", out)
+        self.assertIn("Kept this printer's config/options.cfg", out)
+        self.assertEqual(options.read_text(), mine)
         self.assertNotIn("OLD_ONE", (base / "config/macros.cfg").read_text())
         old = list(base.glob("before-update-*/config/macros.cfg"))
         self.assertEqual(len(old), 1)

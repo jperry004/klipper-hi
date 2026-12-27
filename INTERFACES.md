@@ -54,8 +54,8 @@ Turns the heaters fully off when Klipper restarts itself (`RESTART`, `SAVE_CONFI
 
 ## Shared probe pins: `[hi_io_remap]` (agent 4)
 Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a lock.
-- `acquire(owner)`: raises `printer.command_error` if someone else has them.
-- `release(owner)`: gives them back. Safe to call twice.
+- `acquire(name)`: raises `printer.command_error` if someone else has them.
+- `release(name)`: gives them back. Safe to call twice.
 
 ## Macros (`config/macros.cfg`, `config/ramming.cfg`)
 - `CANCEL_PRINT`: the first one only pauses. A second one really cancels, but not within 5 seconds. `FORCE=1` cancels at once.

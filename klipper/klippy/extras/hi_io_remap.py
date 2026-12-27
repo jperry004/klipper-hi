@@ -10,20 +10,20 @@
 class HiIoRemap:
     def __init__(self, config):
         self.printer = config.get_printer()
-        self.owner = None
+        self.holder = None
 
-    def acquire(self, owner):
-        if self.owner not in (None, owner):
+    def acquire(self, name):
+        if self.holder not in (None, name):
             raise self.printer.command_error(
-                "Shared probe pins are in use by %s" % (self.owner,))
-        self.owner = owner
+                "Shared probe pins are in use by %s" % (self.holder,))
+        self.holder = name
 
-    def release(self, owner):
-        if self.owner == owner:
-            self.owner = None
+    def release(self, name):
+        if self.holder == name:
+            self.holder = None
 
     def get_status(self, eventtime):
-        return {'owner': self.owner}
+        return {'holder': self.holder}
 
 
 def load_config(config):

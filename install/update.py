@@ -16,6 +16,8 @@ if os.path.exists(FILES + '/tools/hi_switch.py'):
 import hi_switch as hs  # noqa: E402
 
 MARK = '\n#*# <---------------------- SAVE_CONFIG ---------------------->'
+# The printer's own choices: an update never replaces them
+KEEP = ('config/options.cfg',)
 
 
 def update():
@@ -32,7 +34,11 @@ def update():
     for top, dirs, names in os.walk(FILES):
         for name in names:
             src = os.path.join(top, name)
-            new.append((src, os.path.relpath(src, FILES)))
+            rel = os.path.relpath(src, FILES)
+            if rel in KEEP and os.path.exists(hs.BASE + '/' + rel):
+                hs.say("Kept this printer's %s" % (rel,))
+                continue
+            new.append((src, rel))
     for src, rel in new:
         dest = hs.BASE + '/' + rel
         if os.path.exists(dest):

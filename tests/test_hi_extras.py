@@ -4,6 +4,7 @@
 import contextlib
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import threading
@@ -50,10 +51,13 @@ class RammingFastTest(unittest.TestCase):
 
 @unittest.skipIf(hi_config.SKIP, "FAKE_HI_SKIP_LIVE=1")
 class ExtrasTest(unittest.TestCase):
-    def printer(self):
-        """A printer with a folder for a buzzer, and a quicker mesh."""
+    def printer(self, options=None):
+        """A printer with a folder for a buzzer, and a quicker mesh.
+        options: another options.cfg, such as the release's."""
         def quicker(folder, *args):
             path = MAKE_CONFIG(folder, *args)
+            if options:
+                shutil.copy(str(options), folder + "/options.cfg")
             os.makedirs(folder + "/pwm/pwm6")
             text = pathlib.Path(path).read_text()
             for old, new in (
@@ -218,6 +222,19 @@ class ExtrasTest(unittest.TestCase):
             p.wait('cancelled')
             self.assertEqual(p.machine.heaters_on(), [])
             self.assertFalse(p.query('hi_motor')['fault_pause'])
+            self.clean(p)
+
+    def test_release_options_cancel_at_once(self):
+        with self.printer(hi_config.ROOT / "release/config/options.cfg") as p:
+            self.printing(p)
+            self.cancel(p)
+            p.wait('cancelled')
+            self.assertFalse(self.said(p, "Paused, not cancelled"))
+            self.assertEqual(p.machine.heaters_on(), [])
+            # Ramming is off
+            with self.assertRaises(Exception):
+                p.gcode("REMOVE_PART_DYNAMIC CENTER_X=130 CENTER_Y=100"
+                        " TOP_Z=40")
             self.clean(p)
 
     def test_pause_left_over_from_before(self):

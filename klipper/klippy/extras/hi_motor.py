@@ -19,6 +19,9 @@ import serial
 
 from . import hi_motor_proto as proto
 
+# What to send in when a motor refuses its settings
+REPORT = ("If it happens again, please report this message and"
+          " klippy_hi.log in an issue.")
 ADDRS = {'x': 0x81, 'y': 0x82}          # Hi config
 STALL_PINS = {'x': 'PA8', 'y': 'PA6'}   # Hi config
 # termios.error is not an OSError
@@ -32,12 +35,11 @@ WAKE_ATTEMPTS = 3
 STALL_RELEASE_TIME = 0.3
 # A lost reply is not a fault (K2 code), so only tell the user. But a motor
 # that raises its stall pin and then doesn't answer is treated as a fault
-# while printing (PR #1 review), since nothing else would catch it. Owner
-# confirmed this behaviour on 2026-12-25.
+# while printing, since nothing else would catch it.
 MISSED_REPLIES_WARN = 3
 # X's switch is on the nozzle board and its motor on the main board, so
 # Klipper stops homing when one of them is late. Its limit of 25 ms is too
-# short for the Hi's computer: 1 of 4 homings failed on a real Hi (2026-12-27).
+# short for the Hi's computer: 1 of 4 homings failed on a real Hi.
 # In this time X moves 3 mm at its homing speed.
 HOMING_LINK_TIMEOUT = 0.1
 # A print that isn't paused this long after a fault is stopped instead
@@ -117,7 +119,7 @@ class HiMotor:
 
     # A motor signals trouble on its stall pin, so look at once instead of
     # waiting for the next poll. Stock does its check from a pin event too
-    # (Hi log, key789). Any change counts, so polarity doesn't matter.
+    # (Hi log). Any change counts, so polarity doesn't matter.
     def _setup_stall_pins(self, config):
         buttons = self.printer.load_object(config, 'buttons')
         for axis in sorted(ADDRS):
@@ -276,8 +278,8 @@ class HiMotor:
                 self._refused = axis
                 raise self.printer.command_error(
                     "Motor %s refused setting 0x%02x (sent %s, it answered"
-                    " %s). Turn the printer off and on again"
-                    % (axis.upper(), pid, wanted.hex(), echo.hex()))
+                    " %s). Turn the printer off and on again. %s"
+                    % (axis.upper(), pid, wanted.hex(), echo.hex(), REPORT))
             written += 1
         if not written:
             return
@@ -286,8 +288,8 @@ class HiMotor:
             self._refused = axis
             raise self.printer.command_error(
                 "Motor %s did not take its new settings (answered %s). Turn"
-                " the printer off and on again" % (axis.upper(),
-                                                   payload.hex()))
+                " the printer off and on again. %s" % (axis.upper(),
+                                                       payload.hex(), REPORT))
         logging.info("hi_motor: motor %s: %d settings written", axis,
                      written)
 

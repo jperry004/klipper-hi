@@ -1,0 +1,18 @@
+# Changelog
+
+## 0.1.0-beta.1
+
+First public beta.
+
+- Klipper v0.14.0 for the Creality Hi, next to stock, with a switch both ways
+- Install in one paste, `HI_SETUP` for the bed height
+- Takes over stock's input shaper, nozzle PID and bed power
+- Nozzle sensor probing, bed mesh, bed soak, nozzle cleaning, first-layer
+  height check
+- X/Y motor settings written after each power-on, as stock does
+- A motor fault or an extruder driver reset pauses the print
+- Pause, resume, cancel, load, unload, buzzer
+- Options in `options.cfg`: cancel that first pauses, ramming (both off)
+- The installer stops on board firmware it was not tested with
+- Not supported: CFS, Creality's screen and app, timelapse, measuring input
+  shaping
