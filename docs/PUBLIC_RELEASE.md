@@ -55,7 +55,7 @@ Do these here in `klipper-hi`, as pull requests, so both repos stay the same. Th
    Make one file, `config/options.cfg`, that holds these. The owner's version has his values, the release has the other ones.
 4. **Motor settings.** The table of 19 values comes from five printers of one owner. If a motor on another Hi refuses one, `hi_motor` already stops with an error. Check that this error tells people what to send in (`HI_MOTOR_SETTINGS` output).
 5. **Comments.** Reword "the owner", "the owner's ...", dates and "Hi 2" in `klipper/klippy/extras/hi_*.py`, `config/`, `install/` and `HARDWARE.md`: "measured on a Hi" is enough.
-6. **Slicers.** Our `START_PRINT` homes, cleans and measures by itself when the slicer has not done it. Check with the file check (`fake_hi/check_file.py`) that a file sliced with the plain Hi profiles of OrcaSlicer and Creality Print passes. If you have no such file, ask the owner for one of each.
+6. **Slicers.** Our `START_PRINT` homes, cleans and measures by itself when the slicer has not done it. Check with the file check (`fake_hi/check_file.py`) that a file sliced with the plain Hi profiles of OrcaSlicer and Creality Print passes. One of each is in `fake_hi/samples/`: `orca_plain_hi_profile_PLA_7m.gc` (OrcaSlicer, WaveOverhangs build 2.4.0-dev) and `creality_print_block_PLA_17m.gc` (Creality Print 5.1.7, November 2024; newer versions may use other start code). Both pass. Like the rest of `fake_hi/`, they stay out of the new repo.
 
 ## 5. Docs to write
 
