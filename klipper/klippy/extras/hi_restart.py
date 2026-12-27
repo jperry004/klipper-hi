@@ -14,6 +14,15 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import os
 import subprocess
+from . import error_mcu
+
+# What Klipper says after a stop. Its own text here is from before 2. worked.
+error_mcu.message_shutdown = """
+Once the underlying issue is corrected, press Firmware Restart
+(FIRMWARE_RESTART). If that doesn't help, turn the printer off
+and on again.
+Printer is shutdown
+"""
 
 # /mnt/UDISK/klipper-hi/tools, next to the klipper folder this file is in
 SWITCH = os.path.normpath(os.path.join(

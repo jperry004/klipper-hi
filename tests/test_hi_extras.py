@@ -199,6 +199,8 @@ class ExtrasTest(unittest.TestCase):
             self.until(p, lambda: self.said(p, "probe: at") > 2)
             p.hi.bus.fault('x')
             self.until(p, lambda: self.state(p) == 'shutdown', 30.)
+            self.assertIn("press Firmware Restart", p.klippy.request(
+                'info', {})['state_message'])
             time.sleep(3.)
             self.assertEqual(p.machine.heaters_on(), [])
 
