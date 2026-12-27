@@ -173,7 +173,7 @@ Stock's mesh on this printer, for comparison (hot, normal plate, X 10/70/130/190
 | 190 | ? | 0.098 | -0.041 | 0.024 | 0.246 |
 | 250 | ? | -0.136 | -0.206 | -0.091 | 0.025 |
 
-If the first layer is off: babysteps, `Z_OFFSET_APPLY_PROBE`, `SAVE_CONFIG`. 0.10 was the lowest of five heights tried and the best, so a little lower may be better still.
+If the first layer is off: babysteps, `Z_OFFSET_APPLY_PROBE`, `SAVE_CONFIG`. The first tests looked best 0.10 mm lower, but that was a drop of plastic on the nozzle tip (HARDWARE.md). Since `NOZ_CLEAR` cleans the tip like stock does, it is back to stock's 0.
 
 ### 9. Ramming
 The macros are the owner's `creality-hi-ramming`, unchanged. On the printer four pushes ran without a Klipper error, but the part (a hollow 20 mm box, bed still 55 C) flew off backwards and something jammed. Most likely it sprang back after the first push and a later push came down on it.

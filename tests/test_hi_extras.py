@@ -305,6 +305,36 @@ class ExtrasTest(unittest.TestCase):
             self.assertEqual(p.machine.heaters_on(), [])
             self.clean(p)
 
+    def test_nozzle_clean(self):
+        with self.printer() as p:
+            p.gcode("G28 X Y")
+            seen = []
+            clean = threading.Thread(target=p.gcode, args=("NOZ_CLEAR\nM400",))
+            clean.start()
+            while clean.is_alive():
+                seen.append((p.machine.position(),
+                             p.machine.heaters['extruder'].temp))
+                time.sleep(.02)
+            pad = [(pos, temp) for pos, temp in seen if pos['y'] > 265.5
+                   and pos['z'] < 0.]
+            # Pressed hot along the pad, rubbed in the brush while it cooled,
+            # and lifted cold
+            hot = [pos['x'] for pos, temp in pad if temp > 172.]
+            self.assertLess(min(hot), 104.)
+            self.assertGreater(max(hot), 125.)
+            brush = [(pos, temp) for pos, temp in pad if pos['x'] > 150.]
+            self.assertGreater(max(pos['x'] for pos, temp in brush), 160.)
+            self.assertGreater(max(pos['y'] for pos, temp in brush), 267.5)
+            self.assertAlmostEqual(
+                min(pos['z'] for pos, temp in brush), -1.3, delta=.1)
+            self.assertLess(max(temp for pos, temp in brush), 172.)
+            self.assertLess(pad[-1][1], 123.)
+            self.assertGreater(min(pos['z'] for pos, temp in seen), -1.7)
+            self.assertAlmostEqual(p.machine.position()['x'], -18.5, delta=.1)
+            self.assertEqual(p.query('extruder')['target'], 120.)
+            p.gcode("TURN_OFF_HEATERS")
+            self.clean(p)
+
     def test_photo_after_a_print(self):
         # The owner's farm app homes Y after a print and moves the bed for a
         # photo. The camera sits on the gantry, so Z has to stay there.

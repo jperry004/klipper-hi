@@ -52,6 +52,9 @@ X and Y home with switches, not by motor stall.
 - Z and Z1: PB4/PA5 and PB6/PB5, tmc2208. Top switches: PB15 and PB14.
 - Nozzle sensor on nozzle_mcu PB13/PB14. Swap pins !PC7 and nozzle_mcu:PA15.
 - Sensor on a real Hi (2026-12-27): 10 touches within 0.0075 mm, cold. Start it only when the nozzle hangs still. Started while the nozzle still rests on the bed, it takes lifting off for the next touch. With the nozzle at 140 C it sometimes feels a touch in the air just as the nozzle starts down again (2 of 13 touches, both after a 2 mm lift). Stock guards against that too: its `ZHOME` feels twice and goes on down if the two don't agree, and it slows the nozzle fan to 65% (`prth_min_fans`, read as such, not proven).
+- Plastic on the tip (Hi 2, 2026-12-27): after only the wiper at the chute, touches on one spot went down from 0.0 to -0.41 mm while they pressed the drop flat, over about 30 touches. After stock's cleaning on the pad: within 0.03 mm, and 0.005 mm once the nozzle is warmed through. The bed was then 304.76 mm under the top switches, close to stock's own 304.68.
+- The cleaning pad behind the plate (Hi file, `[nozzle_clear]`, felt on the same printer): hard from X 98 to 133 at Y 266, 1.5 mm lower than the plate. The brush at X 148 to 162 stands about as high as the plate.
+- The touch itself presses 0.023 mm at 5 mm/s (touches at 2.5, 5 and 10 mm/s).
 - The nozzle gets longer while it heats: 0.20 mm from 26 to 300 C (Hi file, `prth_tmp_comp`). `START_PRINT` corrects Z for the difference between the touch and the print (`HI_Z_NOZZLE_TEMP`).
 - Top switches: 304.18 mm above the bed on one Hi, felt with the nozzle sensor (2026-12-27). Differs per printer and per bed plate. How far the gantry can go above the switches is not known.
 - Stock's own height (`zmax` in `real_zmax.json`, `z_max` in its log) starts 10 mm **below** the switches (`z_align.py`, `cmd_ZDOWN`): 294.68 on that same Hi.

@@ -44,7 +44,7 @@ Registers itself as `probe`, with the same methods as Klipper's own `PrinterProb
 
 ## First-layer height: `[hi_z_guard]` (agent 4)
 Only acts while printing a file.
-- `HI_BED_SOAK` (in `NOZ_CLEAR`): waits until the bed has held its temperature for `soak_time`, at most `soak_max_wait`. Beds under 50 C are not soaked. A cancel sent through Klipper's `pause_resume/cancel` (what Moonraker uses) ends the wait. A typed `CANCEL_PRINT` or a pause waits for the soak to end.
+- `HI_BED_SOAK` (at the end of `NOZ_CLEAR`): waits until the bed has held its temperature for `soak_time`, at most `soak_max_wait`. Beds under 50 C are not soaked. A cancel sent through Klipper's `pause_resume/cancel` (what Moonraker uses) ends the wait. A typed `CANCEL_PRINT` or a pause waits for the soak to end.
 - `HI_Z_GUARD_CHECK` (end of `G28 Z`): compares the bed-to-top-switch distance with the median of this printer's last 15 good ones. Off by more than `height_tolerance`: cleans the nozzle and touches again, once per print. Still off: warns and prints on, like the owner's Z-guard for the stock Hi. The first 5 soaked prints only teach it the normal height. Without a soaked bed there is no check.
 - `HI_Z_GUARD_RESET`: learn the normal height again, after a nozzle or bed change.
 - Not possible here: stock's "soft contact" check. Those numbers come from Creality's own probe code.
@@ -56,6 +56,7 @@ Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a
 
 ## Macros (`config/macros.cfg`, `config/ramming.cfg`)
 - `CANCEL_PRINT`: the first one only pauses. A second one really cancels, but not within 5 seconds. `FORCE=1` cancels at once.
+- `NOZ_CLEAR`: cleans the nozzle like stock does. It presses the hot tip on the pad behind the plate, rubs it through the brush next to it, and rests it on the pad until 120 C. Then it waits for the bed over the chute. The nozzle stays at 120 C for `G28 Z` and the mesh.
 - `GRAB_FILAMENT`: turns the gears 4 mm on a cold nozzle so they grip the filament. Runs by itself when filament is pushed in while the nozzle is cold.
 - `LOAD_MATERIAL`, `QUIT_MATERIAL`: load and unload by hand, at 220 C or the nozzle's target if that is higher. These are the stock names, which HelixScreen's buttons use. They take no parameters, because the screen would ask for them in a pop-up. HelixScreen's Creality Hi preset expects the part fan as `output_pin fan0`; it finds our `fan` by itself.
 - `REMOVE_PART_DYNAMIC` and the other ramming macros: the owner's creality-hi-ramming, unchanged except for the message command. They push the part off the bed after a cool-down.

@@ -49,6 +49,9 @@ START = {'x': 133., 'y': 133., 'z': 150., 'z1': 150., 'e': 0.}
 BED_TILT_X = 0.0008
 BED_TILT_Y = -0.0005
 BED_CENTER = (133., 133.)
+# Behind the plate: the pad where the nozzle is cleaned. Real Hi, 2026-12-27
+PAD_Y = 262.
+PAD_Z = -1.5
 CRASH_DEPTH = 1.0
 AMBIENT = 25.
 # fake heating: degrees per second at full power from cold, and heat loss
@@ -272,6 +275,8 @@ class Machine:
 
     # ---- the physics
     def bed_surface(self, x, y):
+        if y > PAD_Y:
+            return PAD_Z
         return (BED_TILT_X * (x - BED_CENTER[0])
                 + BED_TILT_Y * (y - BED_CENTER[1]))
 
