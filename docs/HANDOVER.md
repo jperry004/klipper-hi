@@ -198,7 +198,7 @@ The mesh takes 142 s on the fake; stock takes 71 s with one touch per point. Ide
 ### 13. The owner's own tools
 In his private repos, so details come from him.
 - His printer tool patches stock's files and restarts stock's service. On a printer whose Moonraker lists the object `hi_motor` it must not do that. **Until then nobody should use its buttons on the test printer.**
-- His farm app cancels with `CANCEL_PRINT FORCE=1`, which works here. After each print it homes Y for a photo. Here Z climbs to the top first, because its position is unknown after `END_PRINT`. Harmless, up to about 20 seconds.
+- His farm app cancels with `CANCEL_PRINT FORCE=1`, which works here. After each print it homes Y for a photo. The camera sits on the gantry, so Z has to stay where `END_PRINT` left it, or the plate is out of the picture (`_HI_PARKED` in `config/macros.cfg`).
 
 ## 7. One visit to the printer
 

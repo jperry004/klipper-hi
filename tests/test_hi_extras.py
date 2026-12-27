@@ -305,6 +305,28 @@ class ExtrasTest(unittest.TestCase):
             self.assertEqual(p.machine.heaters_on(), [])
             self.clean(p)
 
+    def test_photo_after_a_print(self):
+        # The owner's farm app homes Y after a print and moves the bed for a
+        # photo. The camera sits on the gantry, so Z has to stay there.
+        photo = "G28 Y\nG90\nG1 Y130 F6000\nM400"
+        with self.printer() as p:
+            p.start(START % "" + "G1 X200 Y100 E1 F3000\nEND_PRINT\n")
+            self.until(p, lambda: p.query('print_stats')['state']
+                       not in ('standby', 'printing'))
+            self.assertEqual(p.query('print_stats')['state'], 'complete')
+            z = p.machine.position()['z']
+            self.assertLess(z, 60.)
+            for i in range(2):
+                p.gcode(photo)
+                self.assertAlmostEqual(p.machine.position()['z'], z, delta=.1)
+                self.assertEqual(p.query('toolhead')['homed_axes'], 'y')
+                p.gcode("G1 Y260 F6000\nM400\nM84")
+            # Z homes as always, and after that nobody parked the head
+            p.gcode("G28\nG1 Z10 F600\nM400\nM84")
+            p.gcode(photo)
+            self.assertGreater(p.machine.position()['z'], 290.)
+            self.clean(p)
+
 
 if __name__ == '__main__':
     unittest.main()
