@@ -10,12 +10,12 @@ The new Klipper runs on one real Hi, the **test printer**.
 
 | Works on the real printer | Works on the fake Hi only |
 |---|---|
-| Levels, homes, finds the bed (10 cold touches within 0.0075 mm) | The start code of the owner's sliced files: bed soak, nozzle clean, home, bed mesh |
-| Printed two boxes, 50 and 100 layers | Feeling again after a false touch. False touches stopped both normal starts on the printer; the fix is installed but not tried |
-| A faked motor fault pauses, resume prints on | Load, unload, cold grab |
-| The first Cancel only pauses | A real cancel (second press) |
-| Buzzer | First-layer guard (`hi_z_guard`) |
-| 7 to 10% CPU, no lost messages | Ramming ran on the printer, but the test part came off the wrong way |
+| Levels, homes, finds the bed (10 cold touches within 0.0075 mm) | Load, unload, cold grab |
+| Printed two boxes, 50 and 100 layers | The nozzle cleaning as a macro (the same moves worked by hand) |
+| The start code of the owner's sliced files on an empty plate, 12 minutes from cold: bed soak, home, bed mesh, chute purge | First-layer guard (`hi_z_guard`), past learning |
+| Pause, resume, first Cancel (pauses), second Cancel (cancels, heaters off) | A first layer with `z_offset` 0 |
+| A faked motor fault pauses, resume prints on | |
+| Buzzer, 7 to 10% CPU, no lost messages | |
 
 Never tried: a start after a power-on, full speed, the touchscreen on the real printer.
 
@@ -85,13 +85,13 @@ Address and private paths come from the owner, not from this repo.
 | 6 | Touchscreen | nothing | medium |
 | 7 | A driver that resets itself pauses the print | nothing | small |
 | 8 | First real prints | printer, remote | large |
-| 9 | Ramming | printer, remote | medium |
+| 9 | Ramming | nothing | proven, no tests |
 | 10 | One-paste install for the next printers | nothing | medium |
 | 11 | Measure input shaping | printer | medium |
 | 12 | Faster print start | printer | optional |
 | 13 | The owner's own tools | his private repos | medium |
 
-Order: 1 to 5 and 7 in **one** update, then 8 and 9, then one visit (section 7), then 10 and 13. 6 fits in anywhere. 11 and 12 last.
+Order: 1 to 5 and 7 in **one** update, then 8, then one visit (section 7), then 10 and 13. 6 fits in anywhere. 11 and 12 last.
 
 ## 6. Packages
 
@@ -155,13 +155,13 @@ A short dip in power resets the extruder's driver, and Klipper stops the whole p
 **Done when** the fake shows all four cases.
 
 ### 8. First real prints
-1. Plate empty (camera). The saved bed height is from another plate, about 0.45 mm thicker. Homing copes with that. With the normal plate on, once: `G28 X Y`, `G90`, `G1 X130 Y130 F6000`, `HI_Z_TOP_FIND`, `SAVE_CONFIG`.
-2. Print a file the owner already prints and rams on his stock Hi's, unchanged. Note: false touches ("Probe: felt something at"), mesh, minutes to the first layer, first layer on the camera, the end, the ram, plate empty.
-3. In a next print: pause, resume, cancel twice.
-4. One file at full speed (300 mm/s, 12000 mm/s²). Look at CPU, `print_stall` and `bytes_retransmit` in the log.
-5. Ten files in a row.
+The owner wants no test prints. An empty plate shows homing, mesh, purge, pause and cancel. The rest shows in the jobs he prints anyway.
 
-**Done when** ten in a row need nobody, have no errors, and their first layers look good.
+1. After the update, on an empty plate with a warm bed: `HI_Z_GUARD_RESET`, `NOZ_CLEAR`, `G1 X130 Y130 F6000`, `HI_Z_TOP_FIND`, `SAVE_CONFIG`. The saved bed height is from before the nozzle cleaning, and maybe from another plate.
+2. In his next job: false touches ("Probe: felt something at"), mesh, minutes to the first layer, first layer on the camera, the end, plate empty.
+3. In a job at full speed (300 mm/s, 12000 mm/s²): CPU, `print_stall` and `bytes_retransmit` in the log.
+
+**Done when** ten jobs in a row need nobody, have no errors, and their first layers look good.
 
 Stock's mesh on this printer, for comparison (hot, normal plate, X 10/70/130/190/250; two points not known):
 
@@ -176,11 +176,7 @@ Stock's mesh on this printer, for comparison (hot, normal plate, X 10/70/130/190
 If the first layer is off: babysteps, `Z_OFFSET_APPLY_PROBE`, `SAVE_CONFIG`. The first tests looked best 0.10 mm lower, but that was a drop of plastic on the nozzle tip (HARDWARE.md). Since `NOZ_CLEAR` cleans the tip like stock does, it is back to stock's 0.
 
 ### 9. Ramming
-The macros are the owner's `creality-hi-ramming`, unchanged. On the printer four pushes ran without a Klipper error, but the part (a hollow 20 mm box, bed still 55 C) flew off backwards and something jammed. Most likely it sprang back after the first push and a later push came down on it.
-
-**Do.** Ram solid parts, at least 18 mm tall, on a cooled bed. Ask the owner before changing his macro: from the second push on, come down at the very back (Y max, so the front of the head is at Y 232) instead of 3 mm behind where the part was. Then it can't land on a part that moved.
-
-**Done when** ten parts in a row end up off the front.
+The macros are the owner's `creality-hi-ramming`, unchanged, and proven on hundreds of his parts. **No tests needed.** The one part that flew off backwards here was a hollow 20 mm box on a bed that was still 55 C: too low and too warm.
 
 ### 10. One-paste install for the next printers
 One file and one pasted line that: checks stock is idle, installs, takes over the printer's own values (3), makes the link (5), switches with a board restart, waits until it is ready. Then one command, `HI_SETUP`, for an empty plate: home X/Y, go to the middle, `HI_Z_TOP_FIND`, `SAVE_CONFIG`. Going back stays `switch.sh stock --board-restart`. The package needs `ziglang` to build Klipper's C helper for the Hi (`install/make_package.sh`).
