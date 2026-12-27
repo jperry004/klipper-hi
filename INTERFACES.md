@@ -12,11 +12,14 @@ Object name `hi_motor`. `axis` is `'x'` or `'y'`. Every method raises `printer.c
 | `disarm_stall(axis)` | `HI_MOTOR_STALL AXIS=X ENABLE=0` | Stall mode 2, normal print protection |
 | `read_status(axis)` | `HI_MOTOR_STATUS AXIS=X` | Returns `{'ok': bool, 'stall': bool, 'errors': [str], 'warnings': [str]}` |
 | `clear_fault(axis)` | `HI_MOTOR_CLEAR AXIS=X` | Clears the fault codes |
+| | `HI_MOTOR_FAULT_PAUSE ENABLE=1` | A fault pauses the print instead of stopping the printer. `START_PRINT` turns it on at its end; pause, cancel and the end of a print turn it off |
+| | `HI_MOTOR_FAULT_TEST AXIS=X` | Acts once as if that motor faulted, to test the pause |
 
 - On a fault during a move it sends the event `hi_motor:fault` with `(axis, errors)`, then stops the printer safely.
+- With the fault pause on, a fault runs `_HI_FAULT_PAUSE` instead: only Z moves, because the head may not be where Klipper thinks it is. A second fault before X and Y are homed again, or a print that isn't paused within 10 seconds, still stops the printer. A fault while paused only marks the axis as lost. `RESUME` homes lost axes first.
 - X and Y home with switches, not by stall (see `HARDWARE.md`). As stock does, arm both motors before homing and disarm both after.
 - It watches the stall pins for faults: `x_stall_pin` and `y_stall_pin`, default `PA8` and `PA6`. Nothing else may use those pins.
-- `get_status()` returns `{'awake': bool, 'x': <status>, 'y': <status>}`.
+- `get_status()` returns `{'awake': bool, 'fault_pause': bool, 'lost': ['x'], 'x': <status>, 'y': <status>}`.
 
 ## Probe: `[hi_probe]` (agent 3)
 Registers itself as `probe`, with the same methods as Klipper's own `PrinterProbe` in `klipper/klippy/extras/probe.py`: `get_probe_params`, `get_offsets`, `get_status`, `start_probe_session`. `PROBE`, `PROBE_ACCURACY` and `BED_MESH_CALIBRATE` must work without changes to Klipper.
@@ -44,6 +47,13 @@ Only acts while printing a file.
 Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a lock.
 - `acquire(owner)`: raises `printer.command_error` if someone else has them.
 - `release(owner)`: gives them back. Safe to call twice.
+
+## Macros (`config/macros.cfg`, `config/ramming.cfg`)
+- `CANCEL_PRINT`: the first one only pauses. A second one really cancels, but not within 5 seconds. `FORCE=1` cancels at once.
+- `GRAB_FILAMENT`: turns the gears 4 mm on a cold nozzle so they grip the filament. Runs by itself when filament is pushed in while the nozzle is cold.
+- `LOAD_MATERIAL`, `QUIT_MATERIAL`: load and unload by hand, at 220 C or the nozzle's target if that is higher. These are the stock names, which HelixScreen's buttons use. They take no parameters, because the screen would ask for them in a pop-up. HelixScreen's Creality Hi preset expects the part fan as `output_pin fan0`; it finds our `fan` by itself.
+- `REMOVE_PART_DYNAMIC` and the other ramming macros: the owner's creality-hi-ramming, unchanged except for the message command. They push the part off the bed after a cool-down.
+- `M300 S<Hz> P<ms>`: the Hi's buzzer, `[hi_beeper]`. It hangs on the printer's own computer, not on a board. Beeps play in the background.
 
 ## Homing X and Y (agent 4)
 - X reads its switch directly: `^!nozzle_mcu:PB0`. Creality's copy on `PC7` is not used, so X and the probe don't share a pin. Y is `^PB13`.
