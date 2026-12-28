@@ -221,6 +221,7 @@ class HiCopy:
         self.script('usr/bin/mcu_util',
                     '#!%s\n%s' % (sys.executable, MCU_UTIL))
         self.stock(state='ready')
+        self.boards()
         self.mcu({})
         (r / 'events').write_text('')
         self.package = self.tmp / 'package'
@@ -265,6 +266,13 @@ class HiCopy:
         self.script('mnt/UDISK/klipper-hi/klipper/klippy/klippy.py',
                     NEW_KLIPPY)
 
+    def new_in_package(self):
+        """The same stand-in, but before it is installed."""
+        (self.root / 'new.json').write_text(json.dumps(
+            {'state': 'ready', 'print': 'standby',
+             'targets': {'extruder': 0, 'heater_bed': 0}}))
+        (self.package / 'klipper/klippy/klippy.py').write_text(NEW_KLIPPY)
+
     def boot_new(self):
         """What a power cycle with the new Klipper set to boot leaves."""
         subprocess.check_call(
@@ -281,6 +289,19 @@ class HiCopy:
         subprocess.check_call(
             ['sh', str(self.root / 'etc/rc.common'),
              str(self.root / 'etc/init.d' / name), action], env=self.env)
+
+    def boards(self, **versions):
+        """Stock's log with a "Loaded MCU" line per board (Hi log format).
+        Tested versions unless named; None leaves a board out."""
+        sys.path.insert(0, str(REPO / 'install'))
+        import hi_switch
+        have = dict(hi_switch.TESTED_BOARDS, **versions)
+        lines = ["[INFO] 2026-12-25 08:24:16,960 [root] [mcu:_mcu_identify:895]"
+                 " Loaded MCU '%s' 117 commands (%s / gcc: 9.2.1)\n"
+                 % (name, version)
+                 for name, version in sorted(have.items()) if version]
+        (self.root / 'mnt/UDISK/printer_data/logs/klippy.log').write_text(
+            ''.join(lines))
 
     def mcu(self, behaviour):
         (self.root / 'mcu.json').write_text(json.dumps(behaviour))

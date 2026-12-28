@@ -1,5 +1,5 @@
 # The Creality Hi's buzzer: a piezo on PWM channel 6 of the printer's own
-# computer (owner's Hi tool, tried on real Hi printers). It has no pin on the
+# computer (measured on real Hi printers). It has no pin on the
 # boards. Beeps play in the background, so they never hold up a print.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
@@ -8,7 +8,7 @@ import os
 
 CHIP = '/sys/class/pwm/pwmchip0'    # Hi
 CHANNEL = 6                         # Hi
-LOUDEST_HZ = 4200                   # Hi: loudest in the owner's sweep
+LOUDEST_HZ = 4200                   # Hi: loudest in a sweep of tones
 MAX_QUEUE = 100
 
 

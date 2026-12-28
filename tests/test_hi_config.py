@@ -68,8 +68,6 @@ def make_config(folder, z_pos=150., top=310., zmax=None):
     text = text.replace("/mnt/UDISK/printer_data/gcodes", folder)
     text = text.replace("/mnt/UDISK/printer_data/config", folder)
     text = text.replace("/mnt/UDISK/creality/userdata/config", folder)
-    # The fake's nozzle is clean
-    text = text.replace("\nz_offset: 0.10\n", "\nz_offset: 0\n")
     # The fake's switches are at 310
     text = text.replace("/mnt/UDISK/klipper-hi/hi_z", folder + "/hi_z")
     if top is not None:
@@ -77,7 +75,7 @@ def make_config(folder, z_pos=150., top=310., zmax=None):
                             "[hi_z_align]\ntop_position: %g\n" % (top,))
     path = os.path.join(folder, "printer.cfg")
     pathlib.Path(path).write_text(text)
-    for name in ("macros.cfg", "ramming.cfg"):
+    for name in ("macros.cfg", "options.cfg", "ramming.cfg"):
         shutil.copy(str(ROOT / "config" / name), folder)
     # Stock's record_z_pos: the fake starts at z=150 (fake_hi/README.md)
     if z_pos is not None:
@@ -165,7 +163,7 @@ class FastTest(unittest.TestCase):
         with self.assertRaises(Error):
             remap.acquire('b')
         remap.release('b')
-        self.assertEqual(remap.get_status(0.)['owner'], 'a')
+        self.assertEqual(remap.get_status(0.)['holder'], 'a')
         remap.release('a')
         remap.release('a')
         remap.acquire('b')
@@ -196,9 +194,9 @@ class LiveTest(unittest.TestCase):
             self.assertAlmostEqual(pos['z'], 50.4, delta=.3)
             self.assertAlmostEqual(p.machine.pos['z'], p.machine.pos['z1'],
                                    delta=.05)
-            # It touched the bed at 140 C and printed at 180
+            # It touched the bed at 120 C and printed at 180
             z = p.query('toolhead')['position'][2]
-            self.assertAlmostEqual(pos['z'] - z, 40. * .2 / 274, delta=.01)
+            self.assertAlmostEqual(pos['z'] - z, 60. * .2 / 274, delta=.01)
             # Creality's board-side Z homing was used, never more than the
             # Hi's 15 mm safe_rising_dist (12000 steps) per command
             z_cmds = [e for e in p.hi.traffic.events
@@ -438,10 +436,12 @@ class LiveTest(unittest.TestCase):
         self.check_print_fails('motor_no_wake', "does not answer")
 
     def test_probe_never(self):
-        self.check_print_fails('probe_never', "No trigger")
+        # NOZ_CLEAR finds out: it goes on to Z -4, and the fake's pad is at -1.5
+        self.check_print_fails('probe_never', "No trigger", broken=[
+            "nozzle pushed more than 1 mm into the bed"])
 
     def test_probe_early(self):
-        self.check_print_fails('probe_early', "early-trigger limit")
+        self.check_print_fails('probe_early', "touched something")
 
     def test_probe_uneven(self):
         self.check_print_fails('probe_uneven', "samples_tolerance")
