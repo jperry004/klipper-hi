@@ -207,7 +207,7 @@ The boards only know the old accelerometer commands, so Klipper's `lis2dw.py` ca
 | X | 48.8 Hz, 26% left | 41.8 Hz, 6% | 51.6 Hz, 7% | `3hump_ei` 68.6 Hz | `zv` 33.4 Hz |
 | Y | 30.2 Hz, 22% left | 25.0 Hz, 7% | 30.4 Hz, 5% | `3hump_ei` 50.6 Hz | `zv` 68.8 Hz |
 
-Stock's Y looks wrong: the owner's other Hi's have 23 to 40 Hz there, and this printer had 29.8 before stock measured again. `3hump_ei` leaves the least ringing but rounds corners more. Nothing is saved: the owner decides.
+Stock's Y looks wrong: the owner's other Hi's have 23 to 40 Hz there, and this printer had 29.8 before stock measured again. `3hump_ei` leaves the least ringing but rounds corners more. The owner chose `mzv` for both. It is saved on the test printer.
 
 ### 12. Faster print start (optional)
 The mesh takes 142 s on the fake; stock takes 71 s with one touch per point. Ideas: one touch per point and feel again only where a point doesn't fit its neighbours, and a faster lift. Only after package 8.

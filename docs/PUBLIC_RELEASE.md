@@ -8,7 +8,7 @@ This repo (`klipper-hi`) stays the place where the work happens. The new repo on
 
 ## 1. Start here
 
-- Newest code: branch `one-paste-install` (pull request 19). It is the top of a stack: 12 <- 13 <- ... <- 19, all unmerged. Look for newer ones first. Branch off the top.
+- Newest code: branch `fully-working` (pull request 22). It is the top of a stack: 12 <- 13 <- ... <- 22, all unmerged. Look for newer ones first. Branch off the top.
 - Read `AGENTS.md` (rules), `docs/HANDOVER.md` section 1 (what works), `install/README.md`, `HARDWARE.md`. That is enough.
 - Test setup: `docs/HANDOVER.md` section 2.
 
@@ -24,6 +24,7 @@ This repo (`klipper-hi`) stays the place where the work happens. The new repo on
 | `hi_motor.py`, `hi_motor_proto.py` | K2-OpenKlipper (Hark Tech), with parts of Jacob10383's K2 Plus firmware |
 | `hi_probe.py`, `hi_probe_mcu.py` | Klipper's `probe.py`, K2-OpenKlipper (Grant Harkness) |
 | `hi_driver_reset.py` | Klipper's `tmc.py` |
+| `hi_lis2dw.py` | K2-OpenKlipper (Hark Tech), after Creality's `lis2dw.py` (Zhou.XianMing, Kevin O'Connor) |
 
 - README says: not affiliated with Creality or the Klipper project, use at your own risk, no support promised.
 
@@ -70,7 +71,7 @@ Short, plain sentences. After every command: what it shows when it worked.
 | `CHANGELOG.md` | From `0.1.0-beta.1` on |
 | `.github/ISSUE_TEMPLATE` | Asks for the version, the board versions and the log, and to remove serial numbers and addresses first |
 
-**Say honestly what is missing or untested:** CFS, printing from Creality's own screen and app, measuring input shaping (it uses the values stock saved), timelapse. Anything you can't find in `docs/HANDOVER.md` as working on a real printer counts as untested.
+**Say honestly what is missing or untested:** CFS, printing from Creality's own screen and app, timelapse, going on after a power cut. Anything you can't find in `docs/HANDOVER.md` as working on a real printer counts as untested.
 
 ## 6. Steps
 
@@ -90,7 +91,7 @@ Short, plain sentences. After every command: what it shows when it worked.
 | Ten jobs in a row without help | test printer | 1 of 10 done |
 | One-paste install on a second Hi that still runs stock, and back again | owner | not done |
 | Unload and runout. Load and Fluidd's Restart are done | someone at the printer | not done |
-| Pull requests 12 to 19 and yours merged | owner | open |
+| Pull requests 12 to 22 merged | owner | open |
 | Scan clean, licence notices checked | you | |
 
 Everything else can be ready before that. Until the gates are passed the repo stays private, and the version stays `0.1.0-beta.1`.

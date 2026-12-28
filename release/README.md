@@ -46,8 +46,9 @@ and bed power.
   stock commands that klipper-hi doesn't have.
 - **Timelapse, and going on after a power cut:** not supported.
 - **Untested on a real printer:** starting by itself after a power-on, many
-  jobs in a row, the one-paste install, unloading, filament runout, other
-  touchscreen programs.
+  jobs in a row, the one-paste install, unloading, filament runout.
+- **HelixScreen** (a touchscreen program, not included): version 1.2 starts and
+  connects on a real Hi. Its buttons were only tried on a simulated printer.
 - **Other board firmware:** it was tested with one set of board firmware. The
   installer stops on any other ([HARDWARE.md](HARDWARE.md)).
 
@@ -70,7 +71,8 @@ By the klipper-hi contributors. Built on:
   and others (`klipper/`)
 - [K2-OpenKlipper](https://github.com/grant0013/K2-OpenKlipper) by Hark Tech
   and Grant Harkness: the X/Y motor protocol and the nozzle probe
-  (`hi_motor.py`, `hi_motor_proto.py`, `hi_probe.py`, `hi_probe_mcu.py`)
+  (`hi_motor.py`, `hi_motor_proto.py`, `hi_probe.py`, `hi_probe_mcu.py`), and
+  the accelerometers (`hi_lis2dw.py`)
 - [Jacob10383's K2 Plus custom firmware](https://github.com/Jacob10383/k2-plus-custom-firmware),
   parts of which are in K2-OpenKlipper's motor code
 - [k2-vanilla](https://github.com/night-gnida/k2-vanilla-public)

@@ -63,6 +63,10 @@ Before each print it compares the bed height with this printer's normal one.
 If it is off, it cleans the nozzle and measures again. Dirt on the nozzle tip
 is the usual cause.
 
+If `G28` stops with "The nozzle touched something", look at the plate. If it
+is empty, plastic sticks to the nozzle, often after loading filament. Run
+`NOZ_CLEAR`, then `G28` again.
+
 ## Options
 
 Your own choices are in `options.cfg`. Fluidd shows it in its config folder,
@@ -95,8 +99,14 @@ again, with an empty plate, type in Fluidd's console, one after the other:
     SHAPER_CALIBRATE
     SAVE_CONFIG
 
-It shakes X, then Y, about 1.5 minutes each, and shows what it found.
-`SAVE_CONFIG` keeps it and restarts Klipper.
+It shakes X, then Y, about 1.5 minutes each, and takes 5 minutes in all. It
+shows what it found for each shaper type and picks one. `SAVE_CONFIG` keeps
+that one and restarts Klipper.
+
+On the Hi it can pick `3hump_ei`. That leaves the least ringing but rounds
+corners more. `mzv` is a good middle way: after `SAVE_CONFIG`, put `mzv` and
+its frequency from the list into the last block of `printer.cfg`, then type
+`RESTART`.
 
 ## Restart buttons
 
