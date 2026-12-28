@@ -89,7 +89,7 @@ Short, plain sentences. After every command: what it shows when it worked.
 | Power off and on, twice: starts by itself, motor settings written | someone at the printer | not done |
 | Ten jobs in a row without help | test printer | 1 of 10 done |
 | One-paste install on a second Hi that still runs stock, and back again | owner | not done |
-| Load, unload, runout, a restart from Fluidd | someone at the printer | not done |
+| Unload and runout. Load and Fluidd's Restart are done | someone at the printer | not done |
 | Pull requests 12 to 19 and yours merged | owner | open |
 | Scan clean, licence notices checked | you | |
 

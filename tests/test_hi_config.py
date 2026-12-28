@@ -441,7 +441,7 @@ class LiveTest(unittest.TestCase):
             "nozzle pushed more than 1 mm into the bed"])
 
     def test_probe_early(self):
-        self.check_print_fails('probe_early', "early-trigger limit")
+        self.check_print_fails('probe_early', "touched something")
 
     def test_probe_uneven(self):
         self.check_print_fails('probe_uneven', "samples_tolerance")

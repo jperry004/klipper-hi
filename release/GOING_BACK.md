@@ -53,12 +53,10 @@ klipper-hi settings are kept in `/mnt/UDISK/klipper-hi-saved/`. Power cycle.
 
 ## When nothing starts
 
-1. Power cycle. This fixes most things.
-2. If Fluidd still shows no ready Klipper, connect with SSH and run
+1. Press **Firmware Restart** in Fluidd and wait a minute.
+2. Power cycle. This fixes most things.
+3. If Fluidd still shows no ready Klipper, connect with SSH and run
    `sh /mnt/UDISK/klipper-hi/tools/switch.sh stock`, then power cycle.
    Stock starts.
-3. klipper-hi's log is `/mnt/UDISK/printer_data/logs/klippy_hi.log`. Logs of
+4. klipper-hi's log is `/mnt/UDISK/printer_data/logs/klippy_hi.log`. Logs of
    the switch tools are in `/mnt/UDISK/klipper-hi/logs/`.
-
-Never use `FIRMWARE_RESTART` on the Hi. It locks up the printer until a power
-cycle.

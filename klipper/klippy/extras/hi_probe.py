@@ -458,10 +458,12 @@ class HiProbeEndstopWrapper:
                               or trigger_phys_z <= self.max_trigger_z):
                     break
                 if attempt == EARLY_TRIES:
+                    # Seen on a real Hi: a cold drop of plastic, 1.08 mm
                     raise self.printer.command_error(
-                        "hi_probe: probe triggered at Z=%.4f, above the"
-                        " early-trigger limit Z=%.4f"
-                        % (trigger_phys_z, self.max_trigger_z))
+                        "The nozzle touched something %.2f mm above the bed."
+                        " Is the plate empty? Then it is plastic on the"
+                        " nozzle: run NOZ_CLEAR and home again."
+                        % (trigger_phys_z,))
                 self._stop_streams()
                 gcmd.respond_info("Probe: felt something at Z=%.2f, above the"
                                   " bed. Trying again" % (trigger_phys_z,))
