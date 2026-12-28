@@ -273,10 +273,10 @@ class BoardTest(unittest.TestCase):
         b = board('mcu', machine, traffic)
         h = FakeHost(b)
         h.send("allocate_oids count=4")
-        r = h.send("config_spi oid=0 pin=PA4 cs_active_high=0")
+        r = h.send("config_spi_without_cs oid=0")
         self.assertTrue(b.is_shutdown)
         self.assertIn('shutdown', [m['#name'] for m in r])
-        self.assertIn("doesn't understand: config_spi",
+        self.assertIn("doesn't understand: config_spi_without_cs",
                       traffic.broken_rules[0])
         r = h.send("get_config")
         self.assertEqual(r[0]['is_shutdown'], 1)
@@ -381,6 +381,7 @@ class MachineTest(unittest.TestCase):
         self.assertEqual(m.pos['y'], 273.)
         m.move('x', CUTTER_X + 1 - m.pos['x'], 0.)
         m.move('z', 5., 0.)
+        m.pos['y'] = 130.  # over the plate, not the pad behind it
         m.pos['z'] = m.pos['z1'] = 0.
         m.move('z', -2.5, 0.)
         m.move('z1', -2.5, 0.)

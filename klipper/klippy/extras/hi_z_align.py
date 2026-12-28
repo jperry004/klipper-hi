@@ -45,7 +45,7 @@ LIFT = 1.
 FIRST_BACK_OFF = 1.
 # The two switches are not equally high. The Hi's own calibration says how far
 # each side goes up after them (stock z_tilt.py, ADJUST_STEPPERS): 0.32 to
-# 0.55 mm on the owner's printers. Stay well below the switches with it.
+# 0.55 mm on the printers measured. Stay well below the switches with it.
 MAX_ADJUST = 2.
 # The nozzle gets longer while it heats, in mm per C. Hi file: prth_tmp_comp
 # 26, 300, 0, 0.20

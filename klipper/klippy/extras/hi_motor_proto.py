@@ -71,7 +71,7 @@ NEVER_WRITE = frozenset([0x09, 0x0a, 0x19, 0x5e])
 
 STATUS_STALL = 0x01             # K2 code
 
-# Bit names. Source: K2 code. Bit 8 was also seen in a Hi log (key789).
+# Bit names. Source: K2 code. Bit 8 was also seen in a Hi log.
 ERRORS = {
     0: "encoder jump",
     1: "encoder read error",

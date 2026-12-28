@@ -1,7 +1,7 @@
 # Pause the print when the extruder's driver resets itself
 #
 # A short dip in power resets the extruder's TMC2208, and Klipper's error
-# check then stops the whole printer (the owner, 2026-12-27). Here a reset and
+# check then stops the whole printer (seen on a Hi). Here a reset and
 # nothing else, while a file prints, writes the driver's registers again,
 # starts its checks again and pauses the print. Everything else stops the
 # printer as before: a real driver error, a second reset within 10 minutes,
@@ -15,7 +15,7 @@
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import logging
 
-# The owner: a second reset within 10 minutes stops the printer
+# A second reset within 10 minutes stops the printer
 RESET_WINDOW = 600.
 
 

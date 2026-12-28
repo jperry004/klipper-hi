@@ -70,7 +70,8 @@ class ZGuardTest(unittest.TestCase):
             return json.load(f)['heights']
 
     def test_good_print_soaks_once(self):
-        with self.printer() as p:
+        # Longer than the nozzle cleaning, which comes first
+        with self.printer(soak=120) as p:
             p.start(PRINT)
             self.finish(p)
             self.assertTrue(self.said(p, "Bed soak:"), p.klippy.output)

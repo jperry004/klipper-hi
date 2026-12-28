@@ -44,20 +44,36 @@ Registers itself as `probe`, with the same methods as Klipper's own `PrinterProb
 
 ## First-layer height: `[hi_z_guard]` (agent 4)
 Only acts while printing a file.
-- `HI_BED_SOAK` (in `NOZ_CLEAR`): waits until the bed has held its temperature for `soak_time`, at most `soak_max_wait`. Beds under 50 C are not soaked. A cancel sent through Klipper's `pause_resume/cancel` (what Moonraker uses) ends the wait. A typed `CANCEL_PRINT` or a pause waits for the soak to end.
+- `HI_BED_SOAK` (at the end of `NOZ_CLEAR`): waits until the bed has held its temperature for `soak_time`, at most `soak_max_wait`. Beds under 50 C are not soaked. A cancel sent through Klipper's `pause_resume/cancel` (what Moonraker uses) ends the wait. A typed `CANCEL_PRINT` or a pause waits for the soak to end.
 - `HI_Z_GUARD_CHECK` (end of `G28 Z`): compares the bed-to-top-switch distance with the median of this printer's last 15 good ones. Off by more than `height_tolerance`: cleans the nozzle and touches again, once per print. Still off: warns and prints on, like the owner's Z-guard for the stock Hi. The first 5 soaked prints only teach it the normal height. Without a soaked bed there is no check.
 - `HI_Z_GUARD_RESET`: learn the normal height again, after a nozzle or bed change.
 - Not possible here: stock's "soft contact" check. Those numbers come from Creality's own probe code.
 
+## Restarts: `[hi_restart]`
+- Turns the heaters fully off when Klipper restarts itself (`RESTART`, `SAVE_CONFIG`). Klipper leaves a heater on that runs below 5%, and then the board stops itself.
+- `FIRMWARE_RESTART` (Fluidd's Firmware Restart button) runs `tools/switch.sh new --board-restart`: it stops Klipper, restarts the boards with Creality's `mcu_util` and starts Klipper again, in about a minute. It works in `ready`, `shutdown` and `error`, and refuses in a print.
+
+## Refusals: `[hi_refuse]`
+`_HI_REFUSE MSG="..."` ends the macro or print that runs it, with an error that says only `MSG`. Use it instead of `action_raise_error`: HelixScreen leaves that one's message out.
+
+## No advice to flash: `[hi_old_boards]`
+Klipper warns that the boards run "deprecated code" and recommends flashing. That goes to the log instead of Fluidd. No commands, no settings.
+
+## Accelerometers: `[hi_lis2dw x]`, `[hi_lis2dw y]`
+Klipper's normal accelerometer commands and `SHAPER_CALIBRATE`, with the Hi's two sensors: X on the nozzle board, Y on the bed board. Creality's boards only know the 2023 commands, so mainline's `[lis2dw]` can't be used.
+
 ## Shared probe pins: `[hi_io_remap]` (agent 4)
 Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a lock.
-- `acquire(owner)`: raises `printer.command_error` if someone else has them.
-- `release(owner)`: gives them back. Safe to call twice.
+- `acquire(name)`: raises `printer.command_error` if someone else has them.
+- `release(name)`: gives them back. Safe to call twice.
 
 ## Macros (`config/macros.cfg`, `config/ramming.cfg`)
 - `CANCEL_PRINT`: the first one only pauses. A second one really cancels, but not within 5 seconds. `FORCE=1` cancels at once.
-- `GRAB_FILAMENT`: turns the gears 4 mm on a cold nozzle so they grip the filament. Runs by itself when filament is pushed in while the nozzle is cold.
-- `LOAD_MATERIAL`, `QUIT_MATERIAL`: load and unload by hand, at 220 C or the nozzle's target if that is higher. These are the stock names, which HelixScreen's buttons use. They take no parameters, because the screen would ask for them in a pop-up. HelixScreen's Creality Hi preset expects the part fan as `output_pin fan0`; it finds our `fan` by itself.
+- `HI_SETUP`: once per printer, with an empty plate, and again after a plate of another thickness. Heats the bed, cleans the nozzle, runs `HI_Z_TOP_FIND` and `SAVE_CONFIG`.
+- `NOZ_CLEAR`: cleans the nozzle like stock does. It presses the hot tip on the pad behind the plate, rubs it through the brush next to it, and rests it on the pad until 120 C. Then it waits for the bed over the chute. The nozzle stays at 120 C for `G28 Z` and the mesh.
+- Cold grab: when filament is pushed in while the nozzle is cold, the gears turn 4 mm so they grip it (`_HI_FILAMENT_INSERTED`). Never with filament in the nozzle already: the gears strip it. So there is no macro for it. The owner's HelixScreen build runs one named `GRAB_FILAMENT` before every load, if it finds one.
+- `START_PRINT` and `RESUME` stop with an error if there is no filament in the head: the sensor only reports a change, so the print would run in the air. `SET_FILAMENT_SENSOR SENSOR=filament_sensor ENABLE=0` skips that.
+- `LOAD_MATERIAL`, `QUIT_MATERIAL`: load and unload by hand, at 220 C, the nozzle's target or, in a pause, the print's temperature, whichever is highest. These are the stock names, which HelixScreen's buttons use. They take no parameters, because the screen would ask for them in a pop-up. HelixScreen's Creality Hi preset expects the part fan as `output_pin fan0`; it finds our `fan` by itself.
 - `REMOVE_PART_DYNAMIC` and the other ramming macros: the owner's creality-hi-ramming, unchanged except for the message command. They push the part off the bed after a cool-down.
 - `M300 S<Hz> P<ms>`: the Hi's buzzer, `[hi_beeper]`. It hangs on the printer's own computer, not on a board. Beeps play in the background.
 
