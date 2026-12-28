@@ -1,7 +1,7 @@
 #!/bin/sh /etc/rc.common
 # Covers stock's /etc/init.d/klipper while the new Klipper runs, so a
 # "klipper restart" from Creality's screen, web or update programs, Fluidd
-# or the owner's tool restarts the new Klipper instead of starting stock next
+# or any other tool restarts the new Klipper instead of starting stock next
 # to it. klipper_hi mounts this file over stock's at its start (a bind mount:
 # nothing on disk changes, and it is gone after a power-off). hi_switch.py
 # takes it away before it uses stock's script.

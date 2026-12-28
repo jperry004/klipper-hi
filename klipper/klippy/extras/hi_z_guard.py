@@ -7,8 +7,8 @@
 #    shorter (first layer too high). If it is off: clean and home once more.
 #    Still off: warn and print on.
 #
-# The limits are the ones in the owner's Z-guard for the stock Hi, set from
-# his Hi logs.
+# The limits are the ones in a Z-guard written for the stock Hi, set from
+# Hi logs.
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import json

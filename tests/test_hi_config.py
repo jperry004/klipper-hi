@@ -75,7 +75,7 @@ def make_config(folder, z_pos=150., top=310., zmax=None):
                             "[hi_z_align]\ntop_position: %g\n" % (top,))
     path = os.path.join(folder, "printer.cfg")
     pathlib.Path(path).write_text(text)
-    for name in ("macros.cfg", "ramming.cfg"):
+    for name in ("macros.cfg", "options.cfg", "ramming.cfg"):
         shutil.copy(str(ROOT / "config" / name), folder)
     # Stock's record_z_pos: the fake starts at z=150 (fake_hi/README.md)
     if z_pos is not None:
@@ -163,7 +163,7 @@ class FastTest(unittest.TestCase):
         with self.assertRaises(Error):
             remap.acquire('b')
         remap.release('b')
-        self.assertEqual(remap.get_status(0.)['owner'], 'a')
+        self.assertEqual(remap.get_status(0.)['holder'], 'a')
         remap.release('a')
         remap.release('a')
         remap.acquire('b')
@@ -436,10 +436,12 @@ class LiveTest(unittest.TestCase):
         self.check_print_fails('motor_no_wake', "does not answer")
 
     def test_probe_never(self):
-        self.check_print_fails('probe_never', "No trigger")
+        # NOZ_CLEAR finds out: it goes on to Z -4, and the fake's pad is at -1.5
+        self.check_print_fails('probe_never', "No trigger", broken=[
+            "nozzle pushed more than 1 mm into the bed"])
 
     def test_probe_early(self):
-        self.check_print_fails('probe_early', "early-trigger limit")
+        self.check_print_fails('probe_early', "touched something")
 
     def test_probe_uneven(self):
         self.check_print_fails('probe_uneven', "samples_tolerance")
