@@ -1,7 +1,9 @@
 # LIS2DW accelerometers of the Creality Hi, for measuring input shaping
 #
-# From K2-OpenKlipper's hi_lis2dw.py (Hark Tech), only the names changed. The
-# Hi has two: X on the nozzle board, Y on the bed board.
+# Adapted from K2-OpenKlipper's klippy/extras/lis2dw_k2.py (commit 97d9eca),
+#   https://github.com/grant0013/K2-OpenKlipper
+# Only the names changed. The Hi has two: X on the nozzle board, Y on the bed
+# board.
 #
 # Creality's boards speak the 2023 lis2dw protocol: config_lis2dw takes
 # spi_oid, query_lis2dw carries a start clock, and samples arrive as

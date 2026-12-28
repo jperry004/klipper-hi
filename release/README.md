@@ -28,7 +28,7 @@ Tested on one real Hi:
 - Bed mesh, bed soak and nozzle cleaning before each print
 - Printing parts from normal sliced files
 - Pause, resume and cancel
-- Moving at full speed, 300 mm/s at 12,000 mm/s² on both axes
+- Moving at full speed without printing, 300 mm/s at 12,000 mm/s² on both axes
 - Loading filament
 - Measuring input shaping, with the Hi's own two sensors
 - Fluidd's Restart and Firmware Restart buttons
@@ -46,7 +46,10 @@ and bed power.
   stock commands that klipper-hi doesn't have.
 - **Timelapse, and going on after a power cut:** not supported.
 - **Untested on a real printer:** starting by itself after a power-on, many
-  jobs in a row, the one-paste install, unloading, filament runout.
+  jobs in a row, the one-paste install, unloading, filament runout, printing
+  faster than 250 mm/s, the grip when filament is pushed in on a cold nozzle,
+  refusing to start or resume without filament, and heating to the print's
+  temperature when loading in a pause.
 - **HelixScreen** (a touchscreen program, not included): version 1.2 starts and
   connects on a real Hi. Its buttons were only tried on a simulated printer.
 - **Other board firmware:** it was tested with one set of board firmware. The
