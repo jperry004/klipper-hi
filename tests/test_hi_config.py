@@ -63,10 +63,13 @@ G1 X100 Y100 E2
 """
 
 
-def make_config(folder, z_pos=150., top=310.):
+def make_config(folder, z_pos=150., top=310., zmax=None):
     text = (ROOT / "config" / "printer.cfg").read_text()
     text = text.replace("/mnt/UDISK/printer_data/gcodes", folder)
     text = text.replace("/mnt/UDISK/printer_data/config", folder)
+    text = text.replace("/mnt/UDISK/creality/userdata/config", folder)
+    # The fake's nozzle is clean
+    text = text.replace("\nz_offset: 0.10\n", "\nz_offset: 0\n")
     # The fake's switches are at 310
     text = text.replace("/mnt/UDISK/klipper-hi/hi_z", folder + "/hi_z")
     if top is not None:
@@ -74,18 +77,23 @@ def make_config(folder, z_pos=150., top=310.):
                             "[hi_z_align]\ntop_position: %g\n" % (top,))
     path = os.path.join(folder, "printer.cfg")
     pathlib.Path(path).write_text(text)
-    shutil.copy(str(ROOT / "config" / "macros.cfg"), folder)
+    for name in ("macros.cfg", "ramming.cfg"):
+        shutil.copy(str(ROOT / "config" / name), folder)
     # Stock's record_z_pos: the fake starts at z=150 (fake_hi/README.md)
     if z_pos is not None:
         pathlib.Path(folder, "hi_z_pos.json").write_text(
             json.dumps({'z_pos': z_pos}))
+    if zmax is not None:
+        pathlib.Path(folder, "real_zmax.json").write_text(
+            json.dumps({'zmax': zmax}))
     return path
 
 
 class Printer:
     """Klipper with the Hi config on the live fake."""
-    def __init__(self, scenario='normal', z_pos=150., top=310.):
+    def __init__(self, scenario='normal', z_pos=150., top=310., zmax=None):
         self.top = top
+        self.zmax = zmax
         self.scenario = scenario
         self.z_pos = z_pos
 
@@ -95,7 +103,7 @@ class Printer:
         work = os.path.join(self.tmp.name, "work")
         os.mkdir(self.folder)
         os.mkdir(work)
-        path = make_config(self.folder, self.z_pos, self.top)
+        path = make_config(self.folder, self.z_pos, self.top, self.zmax)
         self.hi = FakeHi(Config(path), Scenario(self.scenario), BOARD_LISTS)
         self.machine = self.hi.machine
         copy = copy_for_fake(path, work, self.hi.ports(), self.hi.bus.port)
@@ -129,7 +137,7 @@ class Printer:
         self.gcode("SDCARD_PRINT_FILE FILENAME=test.gcode")
 
     def wait(self, *states):
-        end = time.monotonic() + 400.
+        end = time.monotonic() + 600.
         while time.monotonic() < end:
             stats = self.query('print_stats')
             if stats['state'] in states:
@@ -188,6 +196,9 @@ class LiveTest(unittest.TestCase):
             self.assertAlmostEqual(pos['z'], 50.4, delta=.3)
             self.assertAlmostEqual(p.machine.pos['z'], p.machine.pos['z1'],
                                    delta=.05)
+            # It touched the bed at 140 C and printed at 180
+            z = p.query('toolhead')['position'][2]
+            self.assertAlmostEqual(pos['z'] - z, 40. * .2 / 274, delta=.01)
             # Creality's board-side Z homing was used, never more than the
             # Hi's 15 mm safe_rising_dist (12000 steps) per command
             z_cmds = [e for e in p.hi.traffic.events
@@ -202,6 +213,15 @@ class LiveTest(unittest.TestCase):
                       re.findall(r'risingDist=(\d+)', '\n'.join(q))]
             self.assertLessEqual(max(limits), 12000)
             self.assertGreater(min(limits), 0)
+
+    def test_false_touches_are_felt_again(self):
+        with Printer('probe_false') as p:
+            p.start(PRINT + "END_PRINT\n")
+            stats = p.wait('complete', 'error')
+            self.assertEqual(stats['state'], 'complete', stats)
+            self.assert_safe(p)
+            log = pathlib.Path(p.tmp.name, "work", "klippy.log").read_text()
+            self.assertGreater(log.count("felt something"), 3)
 
     def test_pause_resume_cancel(self):
         with Printer() as p:
@@ -290,6 +310,28 @@ class LiveTest(unittest.TestCase):
             self.assertGreater(p.machine.pos['z'], 100.)
             self.assertEqual(p.hi.traffic.broken_rules, [])
 
+    def test_levels_the_two_sides(self):
+        with Printer() as p:
+            pos = p.machine.pos
+            file = pathlib.Path(p.folder, "stepper_adjustment.json")
+            for left, right in ((.55, 0.), (0., .35)):
+                file.write_text(json.dumps({'stepper_z_adjustment': left,
+                                            'stepper_z1_adjustment': right}))
+                p.gcode("HI_HOME_Z_UP")
+                self.assertAlmostEqual(pos['z'], 307. + left, delta=.02)
+                self.assertAlmostEqual(pos['z1'], 307. + right, delta=.02)
+            p.gcode("G28")
+            self.assertAlmostEqual(pos['z1'] - pos['z'], .35, delta=.02)
+            for text in ("{}", "nonsense"):
+                file.write_text(text)
+                p.gcode("HI_HOME_Z_UP")
+                self.assertAlmostEqual(pos['z'], pos['z1'], delta=.02)
+            file.write_text(json.dumps({'stepper_z_adjustment': 3.,
+                                        'stepper_z1_adjustment': 0.}))
+            with self.assertRaisesRegex(Exception, "more than 2 mm apart"):
+                p.gcode("HI_HOME_Z_UP")
+            self.assertEqual(p.hi.traffic.broken_rules, [])
+
     def test_never_above_the_switches(self):
         with mock.patch.object(machine, 'Z_TOP', 294.6), \
                 Printer(top=294.6) as p:
@@ -329,6 +371,29 @@ class LiveTest(unittest.TestCase):
             p.gcode("M84")
             with self.assertRaisesRegex(Exception, "Run HI_HOME_Z_UP first"):
                 p.gcode("HI_Z_TOP_CALIBRATE")
+            self.assertEqual(p.hi.traffic.broken_rules, [])
+
+    def test_find_top_position(self):
+        # Real Hi: stock's number is 294.68, measured from 10 mm below the
+        # switches, and the switches were 304.18 mm above the bed
+        with mock.patch.object(machine, 'Z_TOP', 304.18), \
+                Printer(z_pos=None, top=None, zmax=294.68) as p:
+            with self.assertRaisesRegex(Exception, "Run G28 X Y first"):
+                p.gcode("HI_Z_TOP_FIND")
+            p.gcode("G28 X Y")
+            p.gcode("G1 X130 Y130 F12000")
+            p.gcode("HI_Z_TOP_FIND")
+            saved = p.query('configfile')['save_config_pending_items']
+            self.assertAlmostEqual(
+                float(saved['hi_z_align']['top_position']), 304.18, delta=.02)
+            p.machine.scenario = Scenario('probe_never')
+            with self.assertRaisesRegex(Exception, "No trigger on probe"):
+                p.gcode("HI_Z_TOP_FIND")
+            self.assertGreater(p.machine.nozzle_z(), -1.6)
+        with Printer(z_pos=None, top=None) as p:
+            p.gcode("G28 X Y")
+            with self.assertRaisesRegex(Exception, "own height was not found"):
+                p.gcode("HI_Z_TOP_FIND")
             self.assertEqual(p.hi.traffic.broken_rules, [])
 
     def test_last_move_before_board_homing_is_up(self):

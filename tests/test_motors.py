@@ -11,6 +11,7 @@ from unittest import mock
 KLIPPY = pathlib.Path(__file__).parents[1] / "klipper" / "klippy"
 sys.path.insert(0, str(KLIPPY))
 
+import mcu  # noqa: E402
 from extras import hi_motor  # noqa: E402
 from extras import hi_motor_proto as proto  # noqa: E402
 
@@ -122,7 +123,9 @@ class MotorTest(unittest.TestCase):
         self.line.answers = healthy_answers()
         self.objects = {name: mock.MagicMock() for name in (
             'gcode', 'pins', 'stepper_enable', 'toolhead', 'idle_timeout',
-            'buttons')}
+            'buttons', 'pause_resume', 'virtual_sdcard')}
+        self.objects['pause_resume'].is_paused = False
+        self.objects['virtual_sdcard'].is_active.return_value = False
         self.set_state('Idle')
         self.objects['gcode'].get_mutex.return_value = \
             contextlib.nullcontext()
@@ -132,7 +135,8 @@ class MotorTest(unittest.TestCase):
             lambda desc, **kw: {'chip': chip, 'pin': desc.strip('!')}
         self.printer = mock.MagicMock()
         self.printer.command_error = CommandError
-        self.printer.lookup_object.side_effect = self.objects.__getitem__
+        self.printer.lookup_object.side_effect = \
+            lambda name, *default: self.objects[name]
         self.printer.load_object.side_effect = \
             lambda config, name: self.objects[name]
         self.printer.get_start_args.return_value = {}
@@ -182,6 +186,10 @@ class MotorTest(unittest.TestCase):
     def poll(self):
         self.line.sent.clear()
         self.motor._poll(self.now)
+
+    def test_homing_gives_the_boards_more_time(self):
+        # Klipper's own 25 ms was too short on a real Hi
+        self.assertEqual(mcu.TRSYNC_TIMEOUT, 0.1)
 
     def test_wake_holds_the_address_pins_then_puts_them_back(self):
         before = dict(self.levels)

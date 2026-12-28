@@ -54,7 +54,7 @@ K2_STEP_RESPONSES = [
 ]
 
 # Each board's own constants and free move slots, from the Hi's klippy.log
-# (Hi log: hi_data/log_excerpts/start.txt, Hi 2, 2026-12-25, "MCU '...'
+# (Hi log: hi_data/log_excerpts/start.txt, 2026-12-25, "MCU '...'
 # config:" and "Configured MCU '...' (N moves)" lines). The command list
 # itself stays a stand-in. The real boards have 117 (mcu), 113 (nozzle_mcu),
 # 94 (bed_mcu) and 104 (rpi) commands.

@@ -18,6 +18,8 @@ SCENARIOS = {
     'probe_early': "the nozzle probe triggers 1.5 mm above the bed",
     'probe_never': "the nozzle probe never triggers",
     'probe_uneven': "each probe touch lands up to 0.4 mm off, at random",
+    'probe_false': "with a hot nozzle, one in four touches is felt in the air,"
+                   " just as the nozzle starts down",
     'board_lost': "bed_mcu stops talking 1 s after the test file starts",
     'heater_cold': "the nozzle heater gets power but doesn't heat",
 }
@@ -29,13 +31,19 @@ class Scenario:
             raise ValueError("unknown scenario %r, use one of: %s"
                              % (name, ", ".join(SCENARIOS)))
         self.name = name
-        self.expect_failure = name != 'normal'
+        self.expect_failure = name not in ('normal', 'probe_false')
         # x_fault: X travel (mm) before the fault latches
         self.fault_after_mm = 10.
         # probe_early: trigger height above the bed (mm)
         self.probe_early_mm = 1.5
         # probe_uneven: largest error per touch (mm)
         self.probe_uneven_mm = 0.4
+        # probe_false: share of the touches, from which nozzle temperature,
+        # and how far the nozzle gets (mm) before the later half of them. Seen
+        # on a real Hi (2026-12-27): 2 of 13, before moving and after 0.24 mm
+        self.probe_false_share = 0.25
+        self.probe_false_temp = 100.
+        self.probe_false_mm = 0.25
         # board_lost: which board, and seconds after the test file starts
         self.lost_board = 'bed_mcu'
         self.lost_after = 1.

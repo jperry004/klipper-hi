@@ -1,11 +1,12 @@
 # Fake Hi (agent 1)
 
-Test the new Klipper without a printer. Three tools (SPEC section 4):
+Test the new Klipper without a printer. Four tools (SPEC section 4):
 
 | Tool | What it does |
 |---|---|
 | `run.py` | **Live fake.** Starts the real new Klipper from `klipper/` against pretend boards, X/Y motors and a pretend machine, sends a short test file and judges the run. |
 | `check_file.py` | **Fast file check.** Runs a whole gcode file through Klipper's batch mode in seconds. Reports bad config, macro errors, unknown gcode commands, moves outside X -19..285, Y -7..273, Z 310 and into the filament cutter (X > 280). |
+| `serve.py` | **A Hi without a printer.** Leaves the live fake running, for Moonraker, Fluidd or HelixScreen. |
 | `hi_computer/check.py` | **Hi computer check.** Starts Klipper on an emulated copy of the Hi's system (ARM, Python 3.9.12, glibc 2.29) against the live fake. Says nothing about speed. |
 
 ```
@@ -21,6 +22,22 @@ For `run.py`, position and temperatures are the pretend machine's real ones at t
 
 Extra options (all optional, the fixed command line still works): `--dicts DIR` (board command lists), `--traffic FILE` (save all traffic), `--allow-cutter` (cutter moves are on purpose), `--keep` (keep the work folder with `klippy.log`), `--timeout`.
 
+## A Hi without a printer, for Moonraker, Fluidd and the screen
+`serve.py` starts the new Klipper on the live fake and leaves it running. Then start real Moonraker next to it, and real HelixScreen on top:
+
+```
+python3 fake_hi/serve.py /tmp/hi
+python moonraker/moonraker/moonraker.py -d /tmp/hi      # https://github.com/Arksine/moonraker, in its own Python 3.11 environment
+helix-screen --test --real-moonraker --real-files --moonraker ws://127.0.0.1:7125 -s 240x320 --remote-socket /tmp/helix.sock
+helix-screen ctl -s /tmp/helix.sock click btn_load      # press buttons, "ls" lists them, "screenshot x.png" takes a picture
+```
+
+- Moonraker's requirements file needs its `--find-links` line removed for `uv pip install`.
+- `helix-screen` for Ubuntu 24.04 is on the `ci-native` branch of the owner's `helixscreen-hi` repo (`xz -d`, `apt install libfmt9 libsdl2-2.0-0`). Run it from a checkout of that repo, because it needs `assets/` and `ui_xml/`. Set `SDL_VIDEODRIVER=dummy` and a `HELIX_CONFIG_DIR` of its own.
+- The bed soak is 10 seconds here. `--soak 300` is what the printer does.
+
+Used on 2026-12-27 with Moonraker `43264ce`: a whole print, pause, resume, cancel and load, pressed on the real screen program.
+
 ## Scenarios
 
 | Name | What the fake does |
@@ -35,6 +52,7 @@ Extra options (all optional, the fixed command line still works): `--dicts DIR` 
 | `probe_early` | the nozzle probe triggers 1.5 mm above the bed |
 | `probe_never` | the probe never triggers |
 | `probe_uneven` | each probe touch lands up to 0.4 mm off, at random |
+| `probe_false` | with a hot nozzle, one in four touches is felt in the air, just as the nozzle starts down. A print must still work |
 | `board_lost` | `bed_mcu` stops talking 1 s after the test file starts |
 | `heater_cold` | the nozzle heater gets power but doesn't heat |
 

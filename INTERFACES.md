@@ -12,28 +12,48 @@ Object name `hi_motor`. `axis` is `'x'` or `'y'`. Every method raises `printer.c
 | `disarm_stall(axis)` | `HI_MOTOR_STALL AXIS=X ENABLE=0` | Stall mode 2, normal print protection |
 | `read_status(axis)` | `HI_MOTOR_STATUS AXIS=X` | Returns `{'ok': bool, 'stall': bool, 'errors': [str], 'warnings': [str]}` |
 | `clear_fault(axis)` | `HI_MOTOR_CLEAR AXIS=X` | Clears the fault codes |
+| | `HI_MOTOR_FAULT_PAUSE ENABLE=1` | A fault pauses the print instead of stopping the printer. `START_PRINT` turns it on at its end; pause, cancel and the end of a print turn it off |
+| | `HI_MOTOR_FAULT_TEST AXIS=X` | Acts once as if that motor faulted, to test the pause |
 
 - On a fault during a move it sends the event `hi_motor:fault` with `(axis, errors)`, then stops the printer safely.
+- With the fault pause on, a fault runs `_HI_FAULT_PAUSE` instead: only Z moves, because the head may not be where Klipper thinks it is. A second fault before X and Y are homed again, or a print that isn't paused within 10 seconds, still stops the printer. A fault while paused only marks the axis as lost. `RESUME` homes lost axes first.
 - X and Y home with switches, not by stall (see `HARDWARE.md`). As stock does, arm both motors before homing and disarm both after.
 - It watches the stall pins for faults: `x_stall_pin` and `y_stall_pin`, default `PA8` and `PA6`. Nothing else may use those pins.
-- `get_status()` returns `{'awake': bool, 'x': <status>, 'y': <status>}`.
+- `get_status()` returns `{'awake': bool, 'fault_pause': bool, 'lost': ['x'], 'x': <status>, 'y': <status>}`.
 
 ## Probe: `[hi_probe]` (agent 3)
 Registers itself as `probe`, with the same methods as Klipper's own `PrinterProbe` in `klipper/klippy/extras/probe.py`: `get_probe_params`, `get_offsets`, `get_status`, `start_probe_session`. `PROBE`, `PROBE_ACCURACY` and `BED_MESH_CALIBRATE` must work without changes to Klipper.
 
 - A bad reading (early, missing, or too uneven) stops the move and raises `printer.command_error`.
+- Waits until the nozzle hangs still before it starts the sensor, and starts again if the sensor reads early (at most 3 times). A touch above `max_trigger_z`, or before the nozzle moved, is not the bed: it goes back up, waits a second and feels again, at most 10 times. `hotend_fan` runs at `hotend_fan_speed` while it probes.
+- `PROBE LOWEST=-1` may go down to that Z and accepts a touch at any height. `HI_Z_TOP_FIND` uses it.
 - Takes the shared pins through `hi_io_remap` and always gives them back, also after an error.
 
 ## Z homing: `[hi_z_align]` (agent 4)
-- `HI_HOME_Z_UP`: climbs with a normal Klipper homing move until both top switches trigger (each stops its own motor), lowers 3 mm, lifts 1 mm, and then lets Creality's board-side `query_z_align_up` do the last bit, at most 2.9 mm. The lift comes first because the board homing drives the direction pins itself. Any answer other than "found" stops with the Z motors off. Z is then `top_position` minus 3 mm. The remembered Z (`hi_z_pos.json`, like stock's `record_z_pos`) limits the climb. Without one, or after a climb that found nothing, the climb can use the full travel, so both top switches must work: check them by hand first.
+- `HI_HOME_Z_UP`: climbs with a normal Klipper homing move until both top switches trigger (each stops its own motor), lowers 3 mm, lifts 1 mm, and then lets Creality's board-side `query_z_align_up` do the last bit, at most 2.9 mm. The lift comes first because the board homing drives the direction pins itself. Any answer other than "found" stops with the Z motors off. Then it levels the gantry like stock: each side goes up by its number in the Hi's `stepper_adjustment.json` (no file: no levelling). Z is then `top_position` minus 3 mm. The remembered Z (`hi_z_pos.json`, like stock's `record_z_pos`) limits the climb. Without one, or after a climb that found nothing, the climb can use the full travel, so both top switches must work: check them by hand first.
 - `HI_PROBE_Z_ZERO`: touches the bed at the current X/Y and makes that Z 0. Start 3 mm above the bed.
-- `HI_Z_TOP_CALIBRATE`: works out `top_position` with the nozzle touching the bed (steps in `config/printer.cfg`). Each printer needs this once: until then `G28 Z`, plain `G28` and `HI_PROBE_Z_ZERO` refuse. `printer.hi_z_align.calibrated` says if it was done. Z never goes above `top_position`.
+- `HI_Z_NOZZLE_TEMP TEMP=250`: corrects Z for a nozzle that is hotter, so longer, than at the touch. `START_PRINT` does it after heating. It moves Klipper's Z itself, so babysteps and `Z_OFFSET_APPLY_PROBE` work as usual.
+- `HI_Z_TOP_FIND`: works out `top_position` by itself. It starts from stock's own height, feels for the bed with the nozzle sensor from 5 mm above to 1 mm below where that puts it, and takes the middle of 3 touches. Home X and Y and go to the middle of an empty bed first, then `SAVE_CONFIG`. `HI_Z_TOP_CALIBRATE` does the same by hand, with the nozzle already touching the bed. Each printer needs this once: until then `G28 Z`, plain `G28` and `HI_PROBE_Z_ZERO` refuse. `printer.hi_z_align.calibrated` says if it was done, `touch_temp` for which nozzle temperature Z 0 is right now. Z never goes above `top_position`.
 - `G28` does all of this through `[homing_override]`. Klipper's own probe homing is not used.
+
+## First-layer height: `[hi_z_guard]` (agent 4)
+Only acts while printing a file.
+- `HI_BED_SOAK` (in `NOZ_CLEAR`): waits until the bed has held its temperature for `soak_time`, at most `soak_max_wait`. Beds under 50 C are not soaked. A cancel sent through Klipper's `pause_resume/cancel` (what Moonraker uses) ends the wait. A typed `CANCEL_PRINT` or a pause waits for the soak to end.
+- `HI_Z_GUARD_CHECK` (end of `G28 Z`): compares the bed-to-top-switch distance with the median of this printer's last 15 good ones. Off by more than `height_tolerance`: cleans the nozzle and touches again, once per print. Still off: warns and prints on, like the owner's Z-guard for the stock Hi. The first 5 soaked prints only teach it the normal height. Without a soaked bed there is no check.
+- `HI_Z_GUARD_RESET`: learn the normal height again, after a nozzle or bed change.
+- Not possible here: stock's "soft contact" check. Those numbers come from Creality's own probe code.
 
 ## Shared probe pins: `[hi_io_remap]` (agent 4)
 Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a lock.
 - `acquire(owner)`: raises `printer.command_error` if someone else has them.
 - `release(owner)`: gives them back. Safe to call twice.
+
+## Macros (`config/macros.cfg`, `config/ramming.cfg`)
+- `CANCEL_PRINT`: the first one only pauses. A second one really cancels, but not within 5 seconds. `FORCE=1` cancels at once.
+- `GRAB_FILAMENT`: turns the gears 4 mm on a cold nozzle so they grip the filament. Runs by itself when filament is pushed in while the nozzle is cold.
+- `LOAD_MATERIAL`, `QUIT_MATERIAL`: load and unload by hand, at 220 C or the nozzle's target if that is higher. These are the stock names, which HelixScreen's buttons use. They take no parameters, because the screen would ask for them in a pop-up. HelixScreen's Creality Hi preset expects the part fan as `output_pin fan0`; it finds our `fan` by itself.
+- `REMOVE_PART_DYNAMIC` and the other ramming macros: the owner's creality-hi-ramming, unchanged except for the message command. They push the part off the bed after a cool-down.
+- `M300 S<Hz> P<ms>`: the Hi's buzzer, `[hi_beeper]`. It hangs on the printer's own computer, not on a board. Beeps play in the background.
 
 ## Homing X and Y (agent 4)
 - X reads its switch directly: `^!nozzle_mcu:PB0`. Creality's copy on `PC7` is not used, so X and the probe don't share a pin. Y is `^PB13`.
@@ -50,7 +70,7 @@ Object name `hi_io_remap`. Only the probe uses these pins now, so this is just a
 
 Report: `{"passed": bool, "position": {"x", "y", "z"}, "temperatures": {"nozzle", "bed"}, "broken_rules": [str], "klipper_errors": [str]}`
 
-Scenarios: `normal`, `motor_no_wake`, `motor_no_answer`, `x_fault`, `endstop_never`, `endstop_already`, `probe_early`, `probe_never`, `probe_uneven`, `board_lost`, `heater_cold`, `z_switch_dead`.
+Scenarios: `normal`, `motor_no_wake`, `motor_no_answer`, `x_fault`, `endstop_never`, `endstop_already`, `probe_early`, `probe_never`, `probe_uneven`, `probe_false`, `board_lost`, `heater_cold`, `z_switch_dead`.
 
 `endstop_never` and `endstop_already` mean the X and Y home switches and the top Z switches, not the stall pins. `z_switch_dead`: only the second Z motor's top switch (PB14) never triggers.
 

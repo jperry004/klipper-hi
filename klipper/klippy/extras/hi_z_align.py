@@ -13,7 +13,7 @@ import logging
 import os
 
 import mcu
-from . import homing, probe
+from . import homing, probe, z_tilt
 
 # Formats from the Hi's real main board command list (board_lists/mcu.json)
 CMD_CONFIG_UP = "config_z_align_up oid=%d"
@@ -43,9 +43,23 @@ LIFT = 1.
 # If z_align leaves the direction pin the other way after all, the back-off
 # would go up. So check the switches after this much of it.
 FIRST_BACK_OFF = 1.
-# Used until the real height is calibrated. Only for homing to the top and
-# for the calibration: G28 Z refuses without a calibrated top_position.
+# The two switches are not equally high. The Hi's own calibration says how far
+# each side goes up after them (stock z_tilt.py, ADJUST_STEPPERS): 0.32 to
+# 0.55 mm on the owner's printers. Stay well below the switches with it.
+MAX_ADJUST = 2.
+# The nozzle gets longer while it heats, in mm per C. Hi file: prth_tmp_comp
+# 26, 300, 0, 0.20
+NOZZLE_GROWTH = 0.20 / (300. - 26.)
+# Used until the real height is calibrated, if stock's own number can't be
+# read. Only for homing to the top and for the calibration: G28 Z refuses
+# without a calibrated top_position.
 UNCALIBRATED_TOP = 294.
+# Stock starts measuring its real_zmax 10 mm below the switches (z_align.py,
+# cmd_ZDOWN)
+STOCK_TOP_OFFSET = 10.
+# HI_Z_TOP_FIND: where the touch may be around the expected bed. On one Hi it
+# was 0.5 mm off, with another bed plate.
+FIND_ABOVE, FIND_BELOW = 5., 1.
 # How far a climb or a board command may go past where the switches should be
 # (the fake allows 1 mm)
 MARGIN = 0.9
@@ -91,14 +105,25 @@ class HiZAlign:
         top = config.getfloat('top_position', None, minval=290.,
                               maxval=self.position_max)
         self.calibrated = top is not None
-        self.top_position = top if self.calibrated else UNCALIBRATED_TOP
+        self.stock_top = self._read_stock_top(config.get(
+            'stock_zmax_file',
+            '/mnt/UDISK/creality/userdata/config/real_zmax.json'))
+        self.top_position = top or self.stock_top or UNCALIBRATED_TOP
         self.z_pos_file = config.get('z_pos_file',
                                      '/mnt/UDISK/klipper-hi/hi_z_pos.json')
         self.z_est = self._read_z_pos()
+        self.adjust_file = config.get(
+            'adjust_file',
+            '/mnt/UDISK/creality/userdata/config/stepper_adjustment.json')
+        self.adjuster = z_tilt.ZAdjustHelper(config, len(STEPPERS))
         # Klipper's file check mode: there are no switches or board steps
         self.file_check = (self.printer.get_start_args().get('debugoutput')
                            is not None)
         self.from_top = False
+        # How far the bed was from Z 0 at the first touch after the top
+        self.bed_shift = 0.
+        # Nozzle temperature that Z 0 is right for
+        self.touch_temp = None
         # True while Klipper's Z is the real height
         self.z_known = False
         self._status = None
@@ -125,8 +150,8 @@ class HiZAlign:
         reactor = self.printer.get_reactor()
         reactor.register_timer(self._record_timer, reactor.NOW)
         gcode = self.printer.lookup_object('gcode')
-        for name in ('HI_HOME_Z_UP', 'HI_PROBE_Z_ZERO',
-                     'HI_Z_TOP_CALIBRATE'):
+        for name in ('HI_HOME_Z_UP', 'HI_PROBE_Z_ZERO', 'HI_Z_NOZZLE_TEMP',
+                     'HI_Z_TOP_FIND', 'HI_Z_TOP_CALIBRATE'):
             func = getattr(self, 'cmd_' + name)
             gcode.register_command(name, func, desc=func.__doc__)
 
@@ -157,6 +182,14 @@ class HiZAlign:
         # Never move above the switches. Nobody has checked how much room there
         # is above them.
         kin.rails[2].position_max = self.top_position
+
+    def _read_stock_top(self, path):
+        try:
+            with open(path) as f:
+                top = float(json.load(f)['zmax']) + STOCK_TOP_OFFSET
+        except (OSError, ValueError, KeyError, TypeError):
+            return None
+        return top if 290. <= top <= self.position_max else None
 
     # ---- remembered Z (stock's record_z_pos)
     def _read_z_pos(self):
@@ -254,6 +287,23 @@ class HiZAlign:
                        % (FIRST_BACK_OFF,))
         self._move_z(FIRST_BACK_OFF - BACK_OFF, self.slow_speed)
 
+    def _level(self):
+        try:
+            with open(self.adjust_file) as f:
+                data = json.load(f)
+            up = [float(data[name + '_adjustment']) for name in STEPPERS]
+        except FileNotFoundError:
+            return  # never calibrated: stock leaves it too
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            self.printer.lookup_object('gcode').respond_info(
+                "Z is not levelled: can't read %s (%s)" % (self.adjust_file, e))
+            return
+        if not abs(up[0] - up[1]) <= MAX_ADJUST:
+            self._fail("Z levelling of %g and %g mm is more than %g mm apart"
+                       % (up[0], up[1], MAX_ADJUST))
+        self.adjuster.adjust_steppers(up, self.slow_speed)
+        self.toolhead.wait_moves()
+
     def _climb(self):
         dist = self.position_max - self.position_min
         if self.z_est is not None:
@@ -309,6 +359,7 @@ class HiZAlign:
         # The board moved Z outside Klipper, so set Klipper's Z (as stock
         # does with SET_KINEMATIC_POSITION)
         self._back_off()
+        self._level()
         self._write_z_pos(self.top_position - BACK_OFF)
         self.z_known = True
 
@@ -346,8 +397,52 @@ class HiZAlign:
         pos = toolhead.get_position()
         pos[2] -= result.bed_z
         toolhead.set_position(pos, homing_axes='z')
+        if self.from_top:
+            self.bed_shift = 0.
+        self.bed_shift += result.bed_z
         self.from_top = False
+        self.touch_temp = self.printer.lookup_object('extruder').get_status(
+            curtime)['temperature']
         gcmd.respond_info("Z was %.3f mm off" % (result.bed_z,))
+
+    def cmd_HI_Z_NOZZLE_TEMP(self, gcmd):
+        "The nozzle is at TEMP now, not as at the touch: correct Z for it"
+        temp = gcmd.get_float('TEMP', minval=0.)
+        if self.touch_temp is None:
+            return
+        # A longer nozzle hangs lower than Klipper thinks. Not done with
+        # SET_GCODE_OFFSET, so Z_OFFSET_APPLY_PROBE only saves the user's part.
+        toolhead = self.printer.lookup_object('toolhead')
+        pos = toolhead.get_position()
+        pos[2] -= (temp - self.touch_temp) * NOZZLE_GROWTH
+        toolhead.set_position(pos, homing_axes='z')
+        self.touch_temp = temp
+
+    def bed_to_top(self):
+        # Measured by the last HI_PROBE_Z_ZERO
+        return self.top_position - self.bed_shift
+
+    def cmd_HI_Z_TOP_FIND(self, gcmd):
+        "Feel for the bed here and save the height of the top switches"
+        toolhead = self.printer.lookup_object('toolhead')
+        curtime = self.printer.get_reactor().monotonic()
+        homed = toolhead.get_status(curtime)['homed_axes']
+        if 'x' not in homed or 'y' not in homed:
+            raise gcmd.error("Run G28 X Y first, then move the nozzle over"
+                             " the middle of the bed")
+        if not self.calibrated and self.stock_top is None:
+            raise gcmd.error("Stock's own height was not found, so this can't"
+                             " feel for the bed. Use HI_Z_TOP_CALIBRATE")
+        if not self.from_top:
+            self.home_up()
+        toolhead.manual_move([None, None, FIND_ABOVE], self.quick_speed)
+        gcode = self.printer.lookup_object('gcode')
+        result = probe.run_single_probe(
+            self.printer.lookup_object('probe'),
+            gcode.create_gcode_command('PROBE', 'PROBE', {
+                'SAMPLES': '3', 'LOWEST': str(-FIND_BELOW)}))
+        toolhead.manual_move([None, None, FIND_ABOVE], self.slow_speed)
+        self._save_top(gcmd, result.bed_z)
 
     def cmd_HI_Z_TOP_CALIBRATE(self, gcmd):
         "Nozzle touches the bed now: save the height of the top switches"
@@ -359,6 +454,9 @@ class HiZAlign:
         if z < self.position_min + .01:
             raise gcmd.error("Z is at its lowest limit, so the nozzle may not"
                              " touch the bed. Nothing was saved")
+        self._save_top(gcmd, z)
+
+    def _save_top(self, gcmd, z):
         top = self.top_position - z
         if not 290. <= top <= self.position_max:
             raise gcmd.error("Z is %.2f, so the top switches would be at %.2f."
@@ -372,6 +470,7 @@ class HiZAlign:
 
     def get_status(self, eventtime):
         return {'top_position': self.top_position,
+                'touch_temp': self.touch_temp,
                 'calibrated': self.calibrated or self.file_check}
 
 

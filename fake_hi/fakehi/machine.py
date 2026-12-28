@@ -132,7 +132,9 @@ class Machine:
         self.step_count = 0
         self.gcode_started = None
         self.shutdowns = []
-        self.probe_armed = False
+        self.probe_armed = self.probe_started_low = False
+        self.probe_false_z = None
+        self.probe_homing = False
         self.probe_offset = 0.
         self.rng = random.Random(789)
         self.outputs = {}
@@ -252,6 +254,18 @@ class Machine:
 
     def probe_arm(self, on):
         self.probe_armed = on
+        # Real Hi, 2026-12-27: started while the nozzle still rests on the bed,
+        # the sensor takes lifting off for a touch
+        self.probe_started_low = on and self.nozzle_z() <= self.bed_surface(
+            self.pos['x'], self.pos['y'])
+        self.probe_homing = False
+        self.probe_false_z = None
+        sc = self.scenario
+        if (on and sc.name == 'probe_false'
+                and self.heaters['extruder'].temp > sc.probe_false_temp
+                and self.rng.random() < sc.probe_false_share):
+            self.probe_false_z = self.nozzle_z() - self.rng.choice(
+                (0., self.rng.uniform(0., sc.probe_false_mm)))
         if on and self.scenario.name == 'probe_uneven':
             lim = self.scenario.probe_uneven_mm
             self.probe_offset = self.rng.uniform(-lim, lim)
@@ -363,7 +377,10 @@ class Machine:
             trigger += sc.probe_early_mm
         elif sc.name == 'probe_uneven':
             trigger += self.probe_offset
-        return self.nozzle_z() <= trigger
+        if (self.probe_homing and self.probe_false_z is not None
+                and self.nozzle_z() <= self.probe_false_z + 1e-6):
+            return True
+        return self.probe_started_low or self.nozzle_z() <= trigger
 
     def read_pin(self, mcu, pin):
         """The level a board reads on an input pin."""
