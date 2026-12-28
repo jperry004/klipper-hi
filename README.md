@@ -2,7 +2,7 @@
 
 Mainline Klipper for the Creality Hi.
 
-> **Not usable yet. Do not install this on a printer.** It is an early, experimental project. A mistake here can drive the nozzle into the bed or lock up the printer. Use at your own risk.
+> **Not ready for other people's printers yet.** It is an early, experimental project. It printed its first two small parts on one real Hi on 2026-12-27, and that is all it has done so far. What is left: [docs/HANDOVER.md](docs/HANDOVER.md). A mistake here can drive the nozzle into the bed or lock up the printer. Use at your own risk.
 
 - [SPEC.md](SPEC.md): what we are building, and how the work is split
 - [HARDWARE.md](HARDWARE.md): boards, pins and motor details

@@ -1,0 +1,310 @@
+# Pause on a motor fault, Cancel pauses first, load and unload, cold grab,
+# buzzer and ramming: real prints on the live fake Hi.
+# Slow: set FAKE_HI_SKIP_LIVE=1 to run only the fast checks.
+import os
+import pathlib
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+sys.path.insert(0, str(pathlib.Path(__file__).parent))
+
+import test_hi_config as hi_config  # noqa: E402
+from fakehi.motors import ERR_TRACKING  # noqa: E402
+
+MAKE_CONFIG = hi_config.make_config
+# A shorter start than a sliced file's (test_hi_config prints a whole one)
+START = """
+M140 S30
+M104 S180
+G28
+%s
+PRINT_PREPARED
+START_PRINT EXTRUDER_TEMP=180 BED_TEMP=30
+T0
+G90
+M83
+G1 Z0.4 F600
+"""
+LONG = ("G1 X200 Y100 E1 F3000\nG1 X200 Y160 E1\nG1 X100 Y160 E1\n"
+        "G1 X100 Y100 E1\n" * 60) + "END_PRINT\n"
+RAM = ("REMOVE_PART_DYNAMIC CENTER_X=130 CENTER_Y=100 TOP_Z=40"
+       " PART_MIN_X=80 PART_MAX_X=180 PART_MAX_Y=130 %s\nEND_PRINT\n")
+
+
+class RammingFastTest(unittest.TestCase):
+    def test_file_check(self):
+        # With the whole 10 minute cool-down
+        with tempfile.TemporaryDirectory() as folder:
+            gcode = os.path.join(folder, "test.gcode")
+            pathlib.Path(gcode).write_text(START % "" + RAM % "")
+            report = hi_config.check(MAKE_CONFIG(folder), gcode)
+            self.assertTrue(report['passed'], report)
+
+
+@unittest.skipIf(hi_config.SKIP, "FAKE_HI_SKIP_LIVE=1")
+class ExtrasTest(unittest.TestCase):
+    def printer(self):
+        """A printer with a folder for a buzzer, and a quicker mesh."""
+        def quicker(folder, *args):
+            path = MAKE_CONFIG(folder, *args)
+            os.makedirs(folder + "/pwm/pwm6")
+            text = pathlib.Path(path).read_text()
+            for old, new in (
+                    ("[hi_beeper]\n",
+                     "[hi_beeper]\npwm_chip: %s/pwm\n" % (folder,)),
+                    ("probe_count: 5, 5\n", "probe_count: 3, 3\n")):
+                assert text.count(old) == 1, old
+                text = text.replace(old, new)
+            pathlib.Path(path).write_text(text)
+            return path
+        hi_config.make_config = quicker
+        self.addCleanup(setattr, hi_config, 'make_config', MAKE_CONFIG)
+        return hi_config.Printer()
+
+    def pwm(self, p, name):
+        try:
+            return pathlib.Path(p.folder, "pwm", "pwm6", name).read_text()
+        except OSError:
+            return None
+
+    def said(self, p, text):
+        return sum(text in line for line in p.klippy.output)
+
+    def until(self, p, check, seconds=300.):
+        end = time.monotonic() + seconds
+        while not check():
+            self.assertLess(time.monotonic(), end, p.klippy.output[-20:])
+            time.sleep(.1)
+
+    def printing(self, p, extra=""):
+        """Start a long print and wait until it lays down plastic."""
+        p.start(START % (extra,) + LONG)
+        self.until(p, lambda: p.query('hi_motor')['fault_pause'])
+        time.sleep(4.)
+
+    def cancel(self, p):
+        # As Moonraker does it
+        p.klippy.request('pause_resume/cancel', {}, timeout=60.)
+
+    def state(self, p):
+        return p.klippy.request('info', {})['state']
+
+    def filament(self, p, present):
+        real = type(p.machine).read_pin
+        p.machine.read_pin = lambda mcu, pin: (
+            int(not present) if (mcu, pin) == ('nozzle_mcu', 'PB15')
+            else real(p.machine, mcu, pin))
+
+    def clean(self, p):
+        self.assertEqual(p.hi.traffic.broken_rules, [])
+
+    def test_fault_pauses_and_resumes(self):
+        with self.printer() as p:
+            self.printing(p, "BED_MESH_CALIBRATE")
+            mesh = p.query('bed_mesh')['profile_name']
+            self.assertTrue(mesh)
+            p.hi.bus.fault('x')
+            p.wait('paused')
+            p.gcode("M400")
+            time.sleep(.5)
+            self.assertEqual(self.state(p), 'ready')
+            self.assertTrue(self.said(p, "Pausing the print"))
+            self.assertEqual(p.query('hi_motor')['lost'], ['x'])
+            self.assertAlmostEqual(p.machine.pos['z'], 50., delta=1.)
+            self.assertEqual(p.query('extruder')['target'], 140.)
+            self.assertEqual(p.query('heater_bed')['target'], 30.)
+            self.assertEqual(self.pwm(p, 'period'), str(10**9 // 4200))
+            # Only Z moved: Y is where the print stopped, not at the back
+            self.assertLess(p.machine.position()['y'], 200.)
+            p.gcode("RESUME")
+            self.assertEqual(p.query('hi_motor')['lost'], [])
+            self.assertEqual(p.query('bed_mesh')['profile_name'], mesh)
+            self.assertTrue(p.query('hi_motor')['fault_pause'])
+            self.assertFalse(p.hi.bus.has_fault('x'))
+            time.sleep(3.)
+            self.assertEqual(p.query('print_stats')['state'], 'printing')
+            # The head is where Klipper thinks it is again
+            p.gcode("PAUSE")
+            p.gcode("M400")
+            time.sleep(.5)
+            self.assertAlmostEqual(p.machine.position()['x'], 0., delta=.1)
+            self.assertAlmostEqual(p.machine.position()['y'], 260., delta=.1)
+            self.clean(p)
+
+    def test_fault_then_cancel(self):
+        with self.printer() as p:
+            self.printing(p)
+            p.hi.bus.fault('y')
+            p.wait('paused')
+            before = p.query('toolhead')['position'][:2]
+            self.cancel(p)
+            p.wait('cancelled')
+            # X and Y are not driven with a motor that lost its place
+            self.assertEqual(p.query('toolhead')['position'][:2], before)
+            self.assertEqual(p.query('toolhead')['homed_axes'], '')
+            self.assertEqual(p.machine.heaters_on(), [])
+            self.clean(p)
+
+    def test_fault_that_stays_keeps_it_paused(self):
+        with self.printer() as p:
+            self.printing(p)
+            p.hi.bus.fault('x')
+            p.wait('paused')
+            motor = type(p.hi.bus.motor('x'))
+            motor.error = property(
+                lambda m: ERR_TRACKING if m.axis == 'x' else 0,
+                lambda m, value: None)
+            self.addCleanup(delattr, motor, 'error')
+            with self.assertRaises(Exception) as e:
+                p.gcode("RESUME")
+            self.assertIn("will not clear", str(e.exception))
+            self.assertEqual(p.query('print_stats')['state'], 'paused')
+            self.assertTrue(p.query('pause_resume')['is_paused'])
+            self.assertEqual(p.query('hi_motor')['lost'], ['x'])
+            self.clean(p)
+
+    def test_fault_while_paused_keeps_the_print(self):
+        # Somebody pushes the bed by hand, for example
+        with self.printer() as p:
+            self.printing(p)
+            p.gcode("PAUSE")
+            p.gcode("M400")
+            time.sleep(2.)
+            p.hi.bus.fault('y')
+            self.until(p, lambda: p.query('hi_motor')['lost'] == ['y'], 10.)
+            self.assertEqual(p.query('toolhead')['homed_axes'], 'xyz')
+            with self.assertRaises(Exception) as e:
+                p.gcode("LOAD_MATERIAL")
+            self.assertIn("resume or cancel first", str(e.exception))
+            p.gcode("RESUME")
+            time.sleep(3.)
+            self.assertEqual(p.query('print_stats')['state'], 'printing')
+            self.assertEqual(p.query('hi_motor')['lost'], [])
+            self.clean(p)
+
+    def test_fault_while_probing_still_stops(self):
+        with self.printer() as p:
+            p.start(START % ("BED_MESH_CALIBRATE",) + LONG)
+            self.until(p, lambda: self.said(p, "probe: at") > 2)
+            p.hi.bus.fault('x')
+            self.until(p, lambda: self.state(p) == 'shutdown', 30.)
+            time.sleep(3.)
+            self.assertEqual(p.machine.heaters_on(), [])
+
+    def test_first_cancel_pauses(self):
+        with self.printer() as p:
+            self.printing(p)
+            self.cancel(p)
+            self.cancel(p)  # a double press changes nothing
+            p.wait('paused')
+            self.assertTrue(self.said(p, "Only just paused"))
+            p.gcode("RESUME")
+            time.sleep(2.)
+            self.assertEqual(p.query('print_stats')['state'], 'printing')
+            with self.assertRaises(Exception) as e:
+                p.gcode("LOAD_MATERIAL")
+            self.assertIn("Pause the print first", str(e.exception))
+            self.cancel(p)
+            p.wait('paused')
+            time.sleep(6.)
+            self.cancel(p)
+            p.wait('cancelled')
+            self.assertEqual(p.machine.heaters_on(), [])
+            self.assertFalse(p.query('hi_motor')['fault_pause'])
+            self.clean(p)
+
+    def test_pause_left_over_from_before(self):
+        # An old pause must not keep a new print from pausing
+        with self.printer() as p:
+            p.gcode("PAUSE")
+            self.assertTrue(p.query('pause_resume')['is_paused'])
+            self.printing(p)
+            self.assertFalse(p.query('pause_resume')['is_paused'])
+            self.cancel(p)
+            p.wait('paused')
+            self.clean(p)
+
+    def test_grab_load_and_unload(self):
+        with self.printer() as p:
+            def e():
+                return p.machine.pos['e']
+
+            def sensor():
+                return p.query('filament_switch_sensor filament_sensor')
+            self.filament(p, False)
+            self.until(p, lambda: not sensor()['filament_detected'], 10.)
+            time.sleep(2.)
+            start = e()
+            p.gcode("GRAB_FILAMENT")
+            time.sleep(1.)
+            self.assertAlmostEqual(e(), start, delta=.01)
+            # Pushed in by hand with a cold nozzle: the gears turn 4 mm
+            self.filament(p, True)
+            self.until(p, lambda: e() > start + 3.9, 10.)
+            time.sleep(1.)
+            self.assertAlmostEqual(e() - start, 4., delta=.05)
+            self.assertEqual(p.query('extruder')['target'], 0.)
+            # Load grabs once more, then pushes 66 mm through
+            p.gcode("LOAD_MATERIAL")
+            self.assertAlmostEqual(e() - start, 74., delta=.1)
+            self.assertAlmostEqual(p.query('gcode_move')['position'][0], 0.,
+                                   delta=.1)
+            self.assertEqual(p.query('extruder')['target'], 0.)
+            # The filament leaves the sensor on the way out
+            top = e()
+
+            def leave():
+                while e() < top + 9. or e() > top - 80.:
+                    if e() < top - 80.:
+                        break
+                    time.sleep(.05)
+                self.filament(p, False)
+            thread = threading.Thread(target=leave, daemon=True)
+            thread.start()
+            p.gcode("QUIT_MATERIAL")
+            thread.join(10.)
+            self.assertAlmostEqual(e() - top, -90., delta=.1)
+            time.sleep(2.)
+            self.assertEqual(sensor(), {'filament_detected': False,
+                                        'enabled': True})
+            self.assertFalse(p.query('pause_resume')['is_paused'])
+            self.assertEqual(p.query('extruder')['target'], 0.)
+            self.clean(p)
+
+    def test_buzzer(self):
+        with self.printer() as p:
+            p.gcode("M300 S2000 P300")
+            time.sleep(.15)
+            self.assertEqual(self.pwm(p, 'period'), '500000')
+            self.assertEqual(self.pwm(p, 'duty_cycle'), '250000')
+            self.assertEqual(self.pwm(p, 'enable'), '1')
+            time.sleep(.5)
+            self.assertEqual(self.pwm(p, 'enable'), '0')
+            # Odd values in a file never stop it
+            for line in ("M300", "M300 S0 P0", "M300 S440.5 P99999999"):
+                p.gcode(line)
+
+    def test_ramming(self):
+        with self.printer() as p:
+            low = []
+            p.start(START % "" + RAM %
+                    "WAIT=5 PEEL_HITS=1 SWEEP_HITS=1 LANES=1")
+            while p.query('print_stats')['state'] in ('standby', 'printing'):
+                pos = p.machine.position()
+                if self.said(p, "RAM: Y") and pos['y'] < 20:
+                    low.append(pos['z'])
+                time.sleep(.05)
+            self.assertEqual(p.query('print_stats')['state'], 'complete',
+                             p.klippy.output[-5:])
+            # A 40 mm part: one push at 9 mm, one at 2 mm
+            self.assertAlmostEqual(min(low), 2., delta=.3)
+            self.assertTrue([z for z in low if abs(z - 9.) < .3], low)
+            self.assertEqual(p.machine.heaters_on(), [])
+            self.clean(p)
+
+
+if __name__ == '__main__':
+    unittest.main()

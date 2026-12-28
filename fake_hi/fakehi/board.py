@@ -831,6 +831,7 @@ class FakeBoard:
         e.reason = p['trigger_reason']
         e.homing = True
         e.next_clock = e.start
+        self.machine.probe_homing = True
 
     def cmd_endstop_query_state(self, p):
         e = self.obj(p['oid'], Endstop)
