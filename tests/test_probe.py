@@ -836,7 +836,7 @@ class BadReadingTest(unittest.TestCase):
     def test_trigger_above_default_early_limit_is_rejected(self):
         env = make_probe()
         env.homing.script = [1.0] * hi_probe.EARLY_TRIES
-        with self.assertRaisesRegex(CommandError, 'early-trigger limit'):
+        with self.assertRaisesRegex(CommandError, 'touched something'):
             env.gcode.commands['PROBE'](gcmd(env))
         self.assertEqual(env.homing.calls, hi_probe.EARLY_TRIES)
         self.assertEqual(env.probe.mcu_probe._results, [])

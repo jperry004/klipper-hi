@@ -1,6 +1,7 @@
 # Updates klipper-hi in place, on a printer that runs it. Runs on the printer,
 # from the file that make_update.py makes. Keeps the calibration that is saved
-# in printer.cfg, and the old files. Restarts Klipper, not the boards.
+# in printer.cfg, and the old files. Restarts Klipper, and the boards too when
+# they need that: the new settings use other pins, or a board had stopped.
 import os
 import shutil
 import sys
@@ -16,6 +17,8 @@ if os.path.exists(FILES + '/tools/hi_switch.py'):
 import hi_switch as hs  # noqa: E402
 
 MARK = '\n#*# <---------------------- SAVE_CONFIG ---------------------->'
+# The printer's own choices: an update never replaces them
+KEEP = ('config/options.cfg',)
 
 
 def update():
@@ -32,7 +35,11 @@ def update():
     for top, dirs, names in os.walk(FILES):
         for name in names:
             src = os.path.join(top, name)
-            new.append((src, os.path.relpath(src, FILES)))
+            rel = os.path.relpath(src, FILES)
+            if rel in KEEP and os.path.exists(hs.BASE + '/' + rel):
+                hs.say("Kept this printer's %s" % (rel,))
+                continue
+            new.append((src, rel))
     for src, rel in new:
         dest = hs.BASE + '/' + rel
         if os.path.exists(dest):
@@ -55,7 +62,7 @@ def update():
         hs.say("Taken from stock's settings: " + line)
     hs.use_saved_values(hs.NEW_CONFIG)
     # So Fluidd can show and edit the new Klipper's settings
-    hs.make_config_link()
+    hs.place_config()
     os.sync()
     hs.say("%d files updated. The old ones are in %s" % (len(new), old))
     hs.say("Restarting the new Klipper (not the boards)...")
@@ -65,6 +72,11 @@ def update():
     hs.start_new()
     state = hs.wait_state(hs.SOCK, ('ready', 'error', 'shutdown'),
                           hs.READY_TIMEOUT)
+    if state == 'error' and "mcu '" in hs.api(hs.SOCK, 'info')[
+            'state_message'].lower():
+        hs.say("The boards have to restart too.")
+        hs.switch('new', True)
+        state = hs.klipper_state(hs.SOCK)
     if state != 'ready':
         raise hs.Fail("It is not ready (%s). %s" % (state, hs.POWER_CYCLE))
     st = hs.query(hs.SOCK, {'hi_z_align': None})

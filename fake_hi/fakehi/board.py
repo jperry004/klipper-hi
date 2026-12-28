@@ -13,6 +13,7 @@
 #
 # This file is part of klipper-hi and may be distributed under the GNU GPLv3.
 import json
+import math
 import os
 import pty
 import struct
@@ -23,7 +24,7 @@ import zlib
 
 import msgproto  # Klipper's own message format (klipper/klippy)
 
-from . import DICTS_DIR
+from . import DICTS_DIR, machine
 from .traffic import board_command_rule
 
 # Commands real firmware still runs while shut down (DECL_COMMAND_FLAGS
@@ -422,6 +423,84 @@ class ZAlign:
                         deltaError1=delta)
 
 
+class Lis2dw:
+    """An accelerometer behind an SPI cs pin, with the 2023 lis2dw commands
+    (Klipper then: src/sensor_lis2dw.c). It feels the axis shake on a spring.
+    What it can't do is lose samples."""
+    RATE = 1600.
+    SCALE = 9.80665 * 1.952 / 4  # mm/s^2 per count at +-16 g (datasheet)
+
+    def __init__(self, board, oid, spi):
+        self.board = board
+        self.oid = oid
+        self.axis = machine.ACCEL_PINS[(board.name, spi.pin)]
+        self.running = False
+        self.data = b''
+        self.sequence = 0
+
+    def query(self, p, now):
+        if p['rest_ticks']:
+            omega = 2. * math.pi * machine.RESONANCE[self.axis]
+            self.decay = machine.DAMPING * omega
+            self.omega = omega * math.sqrt(1. - machine.DAMPING**2)
+            self.start = self.board.ext(p['clock'])
+            self.count = self.sequence = 0
+            self.data = b''
+            self.pos, self.vel = self.board.machine.pos[self.axis], 0.
+            self.running = True
+        else:
+            self.running = False
+            if self.data:
+                self.report()
+            self.status(p, now)
+
+    def status(self, p, now):
+        self.board.send('lis2dw_status', oid=p['oid'],
+                        clock=now & 0xffffffff, query_ticks=100,
+                        next_sequence=self.sequence & 0xffff,
+                        buffered=len(self.data), fifo=0, limit_count=0)
+
+    def report(self):
+        self.board.send('lis2dw_data', oid=self.oid,
+                        sequence=self.sequence & 0xffff, data=self.data)
+        self.sequence += 1
+        self.data = b''
+
+    def poll(self, now):
+        step = self.board.freq / self.RATE
+        while self.running and self.start + (self.count + 1) * step <= now:
+            # The weight on its spring for one sample, exactly
+            t, base = 1. / self.RATE, self.board.machine.pos[self.axis]
+            y, v, d, w = self.pos - base, self.vel, self.decay, self.omega
+            b = (v + d * y) / w
+            e, c, s = math.exp(-d * t), math.cos(w * t), math.sin(w * t)
+            y2 = e * (y * c + b * s)
+            v2 = -d * y2 + e * w * (b * c - y * s)
+            self.pos, self.vel = y2 + base, v2
+            accel = -(w * w + d * d) * y2 - 2. * d * v2
+            counts = [accel / self.SCALE, 0., 9806.65 / self.SCALE]
+            self.data += struct.pack('<3h', *[
+                max(-32768, min(32767, int(round(n)))) for n in counts])
+            self.count += 1
+            if len(self.data) >= 48:
+                self.report()
+
+
+class Spi:
+    """An SPI device: the registers of a LIS2DW chip."""
+    def __init__(self, pin):
+        self.pin = pin
+        self.regs = {0x0f: 0x44}  # who am I (datasheet)
+
+    def transfer(self, data):
+        reg = data[0]
+        if reg & 0x80:
+            return bytes([0]) + bytes([self.regs.get(reg & 0x7f, 0)]
+                                      * (len(data) - 1))
+        self.regs[reg] = data[1]
+        return bytes(len(data))
+
+
 class FakeBoard:
     def __init__(self, name, dict_path, machine, traffic):
         self.name = name
@@ -460,14 +539,7 @@ class FakeBoard:
         self.inbuf = bytearray()
         self.lost = False       # board_lost: unplugged, says nothing
         self.locked_up = False  # after a reset command, like the real Hi
-        self.is_shutdown = False
-        self.shutdown_reason = None
-        self.oids = None
-        self.move_count = 0
-        self.config_crc = 0
-        self.objs = {}
-        self.steppers = []
-        self.timed = []
+        self.power_on()
         self.handlers = {
             'identify': self.cmd_identify,
             'get_config': self.cmd_get_config,
@@ -512,6 +584,14 @@ class FakeBoard:
             'buttons_ack': self.cmd_buttons_ack,
             # K2 pin read (stand-in list only, K2 code)
             'query_gpio_status': self.cmd_query_gpio_status,
+            # The accelerometers
+            'config_spi': self.cmd_config_spi,
+            'spi_set_software_bus': lambda p: self.obj(p['oid'], Spi),
+            'spi_send': self.cmd_spi_send,
+            'spi_transfer': self.cmd_spi_transfer,
+            'config_lis2dw': self.cmd_config_lis2dw,
+            'query_lis2dw': self.cmd_query_lis2dw,
+            'query_lis2dw_status': self.cmd_query_lis2dw_status,
             # Creality's board-side Z homing (Hi's real board lists)
             'config_z_align': self.cmd_config_z_align,
             'config_z_align_up': self.cmd_config_z_align,
@@ -531,6 +611,17 @@ class FakeBoard:
             'start_prtouch_apax': self.cmd_prtouch_ack,
             'stop_prtouch_apax': self.cmd_prtouch_ack,
         }
+
+    def power_on(self):
+        """Forget everything, as after a power cycle or a board restart."""
+        self.is_shutdown = False
+        self.shutdown_reason = None
+        self.oids = None
+        self.move_count = 0
+        self.config_crc = 0
+        self.objs = {}
+        self.steppers = []
+        self.timed = []
 
     # ---- clocks
     def clock(self, t_real=None):
@@ -932,6 +1023,36 @@ class FakeBoard:
         b = self.obj(p['oid'], Buttons)
         if b:
             b.ack(p['count'])
+
+    # ---- accelerometers
+    def cmd_config_spi(self, p):
+        self.add_obj(p['oid'], Spi(p['pin']))
+
+    def cmd_spi_send(self, p):
+        spi = self.obj(p['oid'], Spi)
+        if spi:
+            spi.transfer(bytes(p['data']))
+
+    def cmd_spi_transfer(self, p):
+        spi = self.obj(p['oid'], Spi)
+        if spi:
+            self.send('spi_transfer_response', oid=p['oid'],
+                      response=spi.transfer(bytes(p['data'])))
+
+    def cmd_config_lis2dw(self, p):
+        spi = self.obj(p['spi_oid'], Spi)
+        if spi:
+            self.add_obj(p['oid'], Lis2dw(self, p['oid'], spi), timed=True)
+
+    def cmd_query_lis2dw(self, p):
+        chip = self.obj(p['oid'], Lis2dw)
+        if chip:
+            chip.query(p, self.clock())
+
+    def cmd_query_lis2dw_status(self, p):
+        chip = self.obj(p['oid'], Lis2dw)
+        if chip:
+            chip.status(p, self.clock())
 
     # ---- K2 pin read (stand-in list only; K2 code, unproven on Hi)
     def cmd_query_gpio_status(self, p):
