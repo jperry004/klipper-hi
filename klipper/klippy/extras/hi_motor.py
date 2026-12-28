@@ -40,6 +40,8 @@ MISSED_REPLIES_WARN = 3
 # short for the Hi's computer: 1 of 4 homings failed on a real Hi (2026-12-27).
 # In this time X moves 3 mm at its homing speed.
 HOMING_LINK_TIMEOUT = 0.1
+# A print that isn't paused this long after a fault is stopped instead
+FAULT_PAUSE_TIME = 10.
 
 
 class HiMotor:
@@ -61,6 +63,11 @@ class HiMotor:
         self.missed = {'x': 0, 'y': 0}
         self.pin_active = {'x': False, 'y': False}
         self.reported = set()
+        # Set by the macros while a print is laying down plastic
+        self.fault_pause = False
+        # Axes that lost their place in a fault. Homing them clears it.
+        self.lost = set()
+        self.fault_test = None
         self.status = {a: {'ok': False, 'stall': False,
                            'errors': [], 'warnings': []} for a in ADDRS}
         self._setup_wake_pins(config)
@@ -72,7 +79,10 @@ class HiMotor:
         self.printer.register_event_handler('klippy:disconnect', self._close)
         self.printer.register_event_handler('stepper_enable:motor_off',
                                             self._motor_off)
-        for name in ('WAKE', 'STALL', 'STATUS', 'CLEAR'):
+        self.printer.register_event_handler('homing:home_rails_end',
+                                            self._homed)
+        for name in ('WAKE', 'STALL', 'STATUS', 'CLEAR', 'FAULT_PAUSE',
+                     'FAULT_TEST'):
             func = getattr(self, 'cmd_HI_MOTOR_' + name)
             self.gcode.register_command('HI_MOTOR_' + name, func,
                                         desc=func.__doc__)
@@ -292,7 +302,8 @@ class HiMotor:
         self.read_status(axis)
 
     def get_status(self, eventtime):
-        return {'awake': self.awake,
+        return {'awake': self.awake, 'fault_pause': self.fault_pause,
+                'lost': sorted(self.lost),
                 'x': self.status['x'], 'y': self.status['y']}
 
     def _check_awake(self):
@@ -359,6 +370,9 @@ class HiMotor:
                 self.gcode.respond_raw("!! %s" % (e,))
             return
         self.missed[axis] = 0
+        if axis == self.fault_test:
+            self.fault_test = None
+            status = dict(status, errors=['only a test'])
         if not status['errors'] or axis in self.reported or self.armed:
             return
         self.reported.add(axis)
@@ -367,12 +381,59 @@ class HiMotor:
         logging.error("hi_motor: %s", text)
         if self._printing():
             self.printer.send_event('hi_motor:fault', axis, status['errors'])
-            self.printer.invoke_shutdown(text)
+            if self._can_pause():
+                self.lost.add(axis)
+                self._pause_print(text)
+            else:
+                self.printer.invoke_shutdown(text)
+            return
+        pause_resume = self.printer.lookup_object('pause_resume', None)
+        if pause_resume is not None and pause_resume.is_paused:
+            # Turning the motors off would lose Z, and the print with it
+            self.lost.add(axis)
+            self.gcode.respond_raw("!! %s. Resume homes X and Y first"
+                                   % (text,))
             return
         # Not in use: only make sure it is homed again before it moves
         self.gcode.respond_raw("!! %s. Home again before moving" % (text,))
         with self.gcode.get_mutex():
             self.printer.lookup_object('stepper_enable').motor_off()
+
+    # Pausing is only for the part of a print where the head just follows the
+    # file. During homing, probing or a pause a fault still stops the printer,
+    # and so does a second fault before X and Y are homed again.
+    def _can_pause(self):
+        if not self.fault_pause or self.lost:
+            return False
+        sdcard = self.printer.lookup_object('virtual_sdcard', None)
+        return sdcard is not None and sdcard.is_active()
+
+    def _pause_print(self, text):
+        sdcard = self.printer.lookup_object('virtual_sdcard')
+        pause_resume = self.printer.lookup_object('pause_resume')
+
+        def too_late(eventtime):
+            self.printer.invoke_shutdown(text + " (could not pause in time)")
+            return self.reactor.NEVER
+        timer = self.reactor.register_timer(
+            too_late, self.reactor.monotonic() + FAULT_PAUSE_TIME)
+
+        def pause(eventtime):
+            self.gcode.respond_raw("!! %s. Pausing the print" % (text,))
+            try:
+                # Stops reading the file first, then waits for its last line
+                pause_resume.send_pause_command()
+                self.gcode.run_script("_HI_FAULT_PAUSE")
+                if sdcard.is_active():
+                    raise self.printer.command_error("the print goes on")
+            except self.printer.command_error as e:
+                self.printer.invoke_shutdown("%s (could not pause: %s)"
+                                             % (text, e))
+            self.reactor.unregister_timer(timer)
+        self.reactor.register_callback(pause)
+
+    def _homed(self, homing_state, rails):
+        self.lost.difference_update([r.get_name(short=True) for r in rails])
 
     def _printing(self):
         idle = self.printer.lookup_object('idle_timeout')
@@ -408,6 +469,14 @@ class HiMotor:
             found.append("stall")
         gcmd.respond_info("Motor %s: %s" % (axis.upper(),
                                             ", ".join(found) or "ok"))
+
+    def cmd_HI_MOTOR_FAULT_PAUSE(self, gcmd):
+        "On a motor fault in a print: pause (1) or stop the printer (0)"
+        self.fault_pause = bool(gcmd.get_int('ENABLE', minval=0, maxval=1))
+
+    def cmd_HI_MOTOR_FAULT_TEST(self, gcmd):
+        "Act once as if a motor faulted, to test the pause: AXIS=X|Y"
+        self.fault_test = self._get_axis(gcmd)
 
     def cmd_HI_MOTOR_CLEAR(self, gcmd):
         "Clear a motor's faults: AXIS=X|Y"

@@ -20,6 +20,23 @@ Read from one Hi's config and `klippy.log` unless marked **K2**. Anything marked
 - Stall pins: X PA8, Y PA6. **Not the home switches.** Stock most likely uses them to notice a motor fault.
 - Stock sets both motors to stall mode 1 before homing and mode 2 after.
 - Electrical values: X R 0.6, L 0.001, Ke 0.101859. Y R 0.78, L 0.0014, Ke 0.098676.
+- **After a power-on the motors run on other settings than stock prints with.** Stock corrects 19 of them at its first start after every power-on (Hi log: the same 19 in all 21 logged starts, on 5 printers; `hi_data/log_excerpts/motors_after_power_on.txt`). It writes them to the motors' working memory only (function `06 01`), so they are gone at the next power-off. A restart of Klipper or of the boards doesn't lose them. **The new Klipper doesn't do this yet** (`docs/HANDOVER.md`, package 1).
+
+  | Motor | Setting | Meaning (K2 docs) | After power-on | Stock writes | Bytes |
+  |---|---|---|---|---|---|
+  | X, Y | `0x46` | position loop kp | 300 | 100 | `0000c842` |
+  | X | `0x56` | speed loop kp | 0.035 | 0.085 | `7b14ae3d` |
+  | Y | `0x56` | speed loop kp | 0.035 | 0.065 | `b81e853d` |
+  | X, Y | `0x57` | speed loop ki | 15 | 50 | `00004842` |
+  | X, Y | `0x66` | current loop kp | 2.5 | 2 | `00000040` |
+  | X, Y | `0x6f` | current loop, FAL a | 1.3 | 1.2 | `9a99993f` |
+  | X, Y | `0x74` | observer b0k | 1 | 10 | `00002041` |
+  | X, Y | `0xad` | protection on | 255 | 1 | `0100` |
+  | X, Y | `0xbb` | position error that counts as a fault, rad | 0.1 | 0.3 | `9a99993e` |
+  | Y | `0x29` | resistance R | 0.6 | 0.78 | `14ae473f` |
+  | Y | `0x2a` | inductance L | 0.001 | 0.0014 | `3480b73a` |
+  | Y | `0x2b` | Ke | 0.101859 | 0.098676 | `a516ca3d` |
+
 - Fault reply seen for key789: `f7 81 0b 02 0c 00 01 00 ...`. Decoded with the K2 notes: bit 8, position tracking error.
 - **K2:** live current and temperature reads use function 08.
 - **K2:** parameter 0x5e (speed loop FAL) can knock the motors off the bus until a power cycle.

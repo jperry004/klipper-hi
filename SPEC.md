@@ -1,6 +1,6 @@
 # Spec: new Klipper for the Creality Hi
 
-Written 2026-12-25. Status 2026-12-27: all parts are built, and install day (section 8) steps 1 to 4 passed on one Hi.
+Written 2026-12-25. Status 2026-12-27: all parts are built, and install day (section 8) steps 1 to 4 passed on one Hi. What is left, and today's rules, are in `docs/HANDOVER.md`.
 Pins, addresses and motor values are in `HARDWARE.md`.
 
 ## 1. Goal
@@ -19,7 +19,7 @@ Run mainline Klipper on the Creality Hi in place of Creality's old closed versio
 2. Never write to the motors' permanent memory. No motor command with function `07` (flash read/write) or any save or calibrate command.
 3. Never send a board reset. On the Hi, FIRMWARE_RESTART locks the printer until a power cycle.
 4. Stock Klipper stays installed and unchanged. New files go in their own folder.
-5. No agent touches a printer. The owner does that.
+5. No agent touches a printer, except the test printer under the rules in `docs/HANDOVER.md` (owner, 2026-12-27).
 6. If a fact about the Hi is missing, stop and ask. Don't copy the K2 value and hope.
 
 **Rule 3 needs a code change.** Mainline Klipper resets a board by itself when it finds the board already set up by another Klipper. That is exactly the case after switching from stock. So:

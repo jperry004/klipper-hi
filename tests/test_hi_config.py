@@ -77,7 +77,8 @@ def make_config(folder, z_pos=150., top=310., zmax=None):
                             "[hi_z_align]\ntop_position: %g\n" % (top,))
     path = os.path.join(folder, "printer.cfg")
     pathlib.Path(path).write_text(text)
-    shutil.copy(str(ROOT / "config" / "macros.cfg"), folder)
+    for name in ("macros.cfg", "ramming.cfg"):
+        shutil.copy(str(ROOT / "config" / name), folder)
     # Stock's record_z_pos: the fake starts at z=150 (fake_hi/README.md)
     if z_pos is not None:
         pathlib.Path(folder, "hi_z_pos.json").write_text(
