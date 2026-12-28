@@ -13,6 +13,7 @@ import fcntl
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import socket
@@ -28,13 +29,15 @@ def hi(path):
     return ROOT + path
 
 
-# Owner's facts, read from a Hi
+# Paths, read from a Hi
 PYTHON = hi('/usr/share/klippy-env/bin/python')
 STOCK_KLIPPY = hi('/usr/share/klipper/klippy/klippy.py')
 STOCK_INIT = hi('/etc/init.d/klipper')
 STOCK_LINK = hi('/etc/rc.d/S55klipper')
 SOCK = hi('/tmp/klippy_uds')
 STOCK_LOG = hi('/mnt/UDISK/printer_data/logs/klippy.log')
+STOCK_CONFIG = hi('/mnt/UDISK/printer_data/config/printer.cfg')
+MOUNTS = hi('/proc/mounts')
 # Ours
 BASE = hi('/mnt/UDISK/klipper-hi')
 SAVED = hi('/mnt/UDISK/klipper-hi-saved')
@@ -42,12 +45,18 @@ NEW_KLIPPY = BASE + '/klipper/klippy/klippy.py'
 NEW_CONFIG = BASE + '/config/printer.cfg'
 NEW_INIT = hi('/etc/init.d/klipper_hi')
 NEW_LINK = hi('/etc/rc.d/S55klipper_hi')
+# Mounted over STOCK_INIT while the new Klipper runs (klipper_hi.init)
+COVER = BASE + '/tools/klipper_cover.sh'
+# The new Klipper's settings are here, in Fluidd's config folder, and
+# BASE/config is a link to it. Not the other way round: the Hi's Moonraker
+# follows links, and then says the settings are outside its folder.
+CONFIG = hi('/mnt/UDISK/printer_data/config/klipper-hi')
 LINK_RECORD = BASE + '/stock_link'
 MANIFEST = BASE + '/stock_files.sha256'
 # The new Klipper's remembered Z (hi_z_align)
 Z_POS = BASE + '/hi_z_pos.json'
 TEST_SOCK = hi('/tmp/klippy_hi_test_uds')
-# HARDWARE.md: mcu, bed_mcu, nozzle_mcu (order fixed by the owner)
+# HARDWARE.md: mcu, bed_mcu, nozzle_mcu (this order on purpose)
 PORTS = [('mcu', '/dev/ttyS2'), ('bed_mcu', '/dev/ttyS4'),
          ('nozzle_mcu', '/dev/ttyS3')]
 
@@ -56,6 +65,16 @@ SETTLE_TIMEOUT = float(os.environ.get('HI_SETTLE_TIMEOUT', 30))
 MCU_UTIL_TIMEOUT = float(os.environ.get('HI_MCU_UTIL_TIMEOUT', 10))
 
 POWER_CYCLE = "Now power cycle the printer (turn it off and on again)."
+# The only board firmware klipper-hi was tested with (HARDWARE.md, Hi log:
+# stock's "Loaded MCU" lines)
+TESTED_BOARDS = {
+    'mcu': 'cf1eac2d-dirty-20250210_192534-ubuntu',
+    'nozzle_mcu': '23f337b2',
+    'bed_mcu': '54872883-dirty-20240605_163644-longer-virtual-machine',
+}
+UNTESTED_FLAG = '--untested-boards'
+NO_CFS = ("NOTE: the CFS (the multi-colour box) is not supported. Print in"
+          " one colour, from the spool holder.")
 MOTORS_NOTE = ("NOTE: a board restart does not restart the X/Y motor drives."
                " Only a power cycle does.")
 
@@ -190,8 +209,38 @@ def wait_gone(klippy_path, timeout=20.):
     return True
 
 
+def covered():
+    """Is klipper_cover.sh mounted over stock's init script?"""
+    try:
+        with open(MOUNTS) as f:
+            return any(line.split()[1:2] == [STOCK_INIT] for line in f)
+    except OSError:
+        return False
+
+
+def uncover():
+    """Take klipper_cover.sh off stock's init script, before using it."""
+    for attempt in range(5):
+        if not covered():
+            return
+        subprocess.run(['umount', STOCK_INIT], stdin=subprocess.DEVNULL)
+    raise Fail("Could not take klipper-hi's cover off %s. %s"
+               % (STOCK_INIT, POWER_CYCLE))
+
+
+def cover():
+    """Put the cover back (klipper_hi does this itself at its start)."""
+    if covered() or not os.path.exists(COVER):
+        return
+    res = subprocess.run(['mount', '-o', 'bind', COVER, STOCK_INIT],
+                         stdin=subprocess.DEVNULL)
+    if res.returncode or not covered():
+        say("NOTE: could not cover %s again" % (STOCK_INIT,))
+
+
 def stop_stock():
     say("Stopping stock Klipper...")
+    uncover()
     run_init(STOCK_INIT, 'stop')
     if not wait_gone(STOCK_KLIPPY):
         raise Fail("Stock Klipper did not stop. " + POWER_CYCLE)
@@ -214,6 +263,7 @@ def stop_new(proc=None):
 
 def start_stock():
     say("Starting stock Klipper...")
+    uncover()
     run_init(STOCK_INIT, 'start')
 
 
@@ -307,7 +357,7 @@ def stock_reset_boards(offset):
 def restart_from_new(proc=None):
     """Board restart while the boards are set up by the new Klipper: stop it
     and let stock do the reset. Leaves no Klipper running.
-    Hi log, 2026-12-26: stock sees the different setup ("CRC mismatch") about
+    Hi log: stock sees the different setup ("CRC mismatch") about
     12 s after its start and resets the boards by itself. About 8 s after that
     it talks to them again, and then they no longer answer mcu_util. So stop
     it right after the reset, start the boards 5 s after it, as
@@ -348,6 +398,104 @@ def report_ready(name, sock_path):
         raise Fail("%s Klipper is not ready (state: %s). %s"
                    % (name, state or "not answering", POWER_CYCLE))
     say("%s Klipper is ready." % (name,))
+
+
+# ---- Each printer's own values
+
+SAVE_HEADER = (
+    '#*# <---------------------- SAVE_CONFIG ---------------------->\n'
+    '#*# DO NOT EDIT THIS BLOCK OR BELOW. The contents are auto-generated.\n'
+    '#*#\n')
+# What stock measured and saved for this printer (Hi file, the SAVE_CONFIG
+# block of stock's printer.cfg). They differ a lot between printers.
+PRINTER_VALUES = [
+    ('input_shaper', ('shaper_type_x', 'shaper_freq_x',
+                      'shaper_type_y', 'shaper_freq_y')),
+    ('extruder', ('control', 'pid_kp', 'pid_ki', 'pid_kd')),
+    ('heater_bed', ('max_power',)),
+]
+
+
+def _saved_sections(block):
+    """The SAVE_CONFIG block's lines as [[section, [line, ...]], ...], each
+    line without its '#*# ' and with continuation lines kept as they are."""
+    sections = []
+    for line in block.split('\n'):
+        line = line[4:] if line.startswith('#*# ') else ''
+        if line.startswith('[') and line.rstrip().endswith(']'):
+            sections.append([line.strip()[1:-1].strip(), []])
+        elif line.strip() and sections:
+            sections[-1][1].append(line)
+    return sections
+
+
+def _options(lines):
+    return {l.split('=', 1)[0].strip(): l.split('=', 1)[1].strip()
+            for l in lines if '=' in l and not l[:1].isspace()}
+
+
+def take_printer_values(stock_cfg, our_cfg):
+    """Copy stock's saved input shaper, nozzle PID and bed power into our
+    SAVE_CONFIG block, only where ours has none yet. Returns what it took."""
+    try:
+        with open(stock_cfg) as f:
+            stock = f.read().partition(SAVE_HEADER)
+    except OSError:
+        return []
+    if not stock[1]:
+        return []
+    have = {name: _options(lines) for name, lines
+            in _saved_sections(stock[2])}
+    with open(our_cfg) as f:
+        regular, header, block = f.read().partition(SAVE_HEADER)
+    ours = _saved_sections(block) if header else []
+    taken = []
+    for name, keys in PRINTER_VALUES:
+        add = [k for k in keys if k in have.get(name, {})]
+        section = [s for s in ours if s[0] == name]
+        if section:
+            add = [k for k in add if k not in _options(section[0][1])]
+        if not add:
+            continue
+        if not section:
+            section = [[name, []]]
+            ours.append(section[0])
+        for k in add:
+            section[0][1].append('%s = %s' % (k, have[name][k]))
+            taken.append('[%s] %s = %s' % (name, k, have[name][k]))
+    if not taken:
+        return []
+    lines = []
+    for name, opts in ours:
+        lines += ['#*# [%s]' % (name,)] + ['#*# ' + l for l in opts]
+        lines.append('#*#')
+    text = regular.rstrip('\n') + '\n\n' + SAVE_HEADER + '\n'.join(
+        lines[:-1]) + '\n'
+    with open(our_cfg + '.new', 'w') as f:
+        f.write(text)
+    os.replace(our_cfg + '.new', our_cfg)
+    return taken
+
+
+def use_saved_values(our_cfg):
+    """Klipper ignores a saved value while the file itself has that option
+    too. So comment those out, as its own SAVE_CONFIG does."""
+    with open(our_cfg) as f:
+        regular, header, block = f.read().partition(SAVE_HEADER)
+    saved = {(name, key) for name, lines in _saved_sections(block)
+             for key in _options(lines)}
+    out, section = [], None
+    for line in regular.splitlines(True):
+        head = re.match(r'\[([^]]+)\]', line)
+        if head:
+            section = head.group(1).strip()
+        option = re.match(r'(\w+)\s*[:=]', line)
+        if option and (section, option.group(1)) in saved:
+            line = '#' + line
+        out.append(line)
+    with open(our_cfg + '.new', 'w') as f:
+        f.write(''.join(out) + header + block)
+    os.replace(our_cfg + '.new', our_cfg)
 
 
 # ---- Boot link
@@ -406,7 +554,14 @@ def switch(target, board_restart):
     else:
         raise Fail("No Klipper is running, so no board restart is possible."
                    " Run without --board-restart, then power cycle.")
-    check_idle(SOCK, current)
+    # After a stop (shutdown) or a config error Klipper can't print or heat,
+    # and a board restart is what brings it back without a power cycle
+    state = klipper_state(SOCK)
+    if state in ('shutdown', 'error'):
+        say("%s Klipper is in %s: it can't print or heat." % (
+            current.capitalize(), state))
+    else:
+        check_idle(SOCK, current)
     set_boot(target)
     say("The printer now starts %s Klipper at boot." % (target,))
     say("Board restart.")
@@ -459,7 +614,14 @@ def verify():
     require_installed()
     with open(MANIFEST) as f:
         before = dict(line.rstrip('\n').split('  ', 1)[::-1] for line in f)
-    now = stock_files()
+    # Stock's init script reads as the cover while the new Klipper runs
+    was_covered = covered()
+    uncover()
+    try:
+        now = stock_files()
+    finally:
+        if was_covered:
+            cover()
     if boot() == 'new':
         # Expected while switched to new
         before.pop('/etc/rc.d/S55klipper', None)
@@ -472,6 +634,50 @@ def verify():
     say("All %d stock files are as they were at install." % len(before))
 
 
+def board_versions():
+    """{board: firmware version} from the newest "Loaded MCU" lines in
+    stock's log."""
+    found = {}
+    try:
+        with open(STOCK_LOG, 'rb') as f:
+            for line in f:
+                m = re.search(rb"Loaded MCU '([^']+)' \d+ commands \((\S+)",
+                              line)
+                if m:
+                    found[m.group(1).decode(errors='replace')] = (
+                        m.group(2).decode(errors='replace'))
+    except OSError:
+        pass
+    return found
+
+
+def check_boards(untested_ok):
+    """Refuse board firmware that klipper-hi was never tested with."""
+    found = board_versions()
+    lines = []
+    for name in sorted(TESTED_BOARDS):
+        have = found.get(name)
+        if have != TESTED_BOARDS[name]:
+            lines.append("  %s: %s (tested: %s)" % (
+                name, have or "not found", TESTED_BOARDS[name]))
+    if not lines:
+        say("Board firmware: the tested versions.")
+        return
+    say("Board firmware that klipper-hi was not tested with:")
+    for line in lines:
+        say(line)
+    if any(name not in found for name in TESTED_BOARDS):
+        say("A version that is not found may only mean that stock's log was"
+            " started again (at midnight). Type RESTART in Fluidd's console,"
+            " wait until stock Klipper is ready, and try again.")
+    if untested_ok:
+        say("Going on anyway (%s). At your own risk." % (UNTESTED_FLAG,))
+        return
+    raise Fail("Nothing was changed. Please report these versions in an"
+               " issue. To install anyway, at your own risk, add %s."
+               % (UNTESTED_FLAG,))
+
+
 def load_test(lib):
     code = "import cffi, sys; cffi.FFI().dlopen(sys.argv[1])"
     return subprocess.run([PYTHON, '-c', code, lib],
@@ -479,10 +685,25 @@ def load_test(lib):
                           stderr=subprocess.DEVNULL).returncode == 0
 
 
-def install():
+def place_config():
+    """Settings that are still in BASE/config go to Fluidd's folder."""
+    if os.path.islink(BASE + '/config') or not os.path.isdir(BASE + '/config'):
+        return
+    if os.path.islink(CONFIG):  # an older install
+        os.unlink(CONFIG)
+    os.rename(BASE + '/config', CONFIG)
+    os.symlink(CONFIG, BASE + '/config')
+
+
+def install(untested_ok=False):
     package = os.path.dirname(HERE)
     if os.path.exists(BASE) or os.path.exists(NEW_INIT):
         raise Fail("Already installed. Run undo.sh first.")
+    if os.path.isdir(CONFIG) and not os.path.islink(CONFIG):
+        raise Fail("The folder %s is in the way. Move it away first. Nothing"
+                   " was changed." % (CONFIG,))
+    say(NO_CFS)
+    check_boards(untested_ok)
     for need in (PYTHON, STOCK_INIT, package + '/klipper/klippy/klippy.py'):
         if not os.path.exists(need):
             raise Fail("Missing: %s" % (need,))
@@ -497,6 +718,7 @@ def install():
     if not good:
         raise Fail("No c_helper.so in this package loads on this computer."
                    " Nothing was changed.")
+    uncover()
     before = stock_files()
     tmp = BASE + '.tmp'
     shutil.rmtree(tmp, ignore_errors=True)
@@ -505,6 +727,10 @@ def install():
     shutil.copytree(HERE, tmp + '/tools', ignore=skip)
     if os.path.isdir(package + '/config'):
         shutil.copytree(package + '/config', tmp + '/config')
+        for line in take_printer_values(STOCK_CONFIG,
+                                        tmp + '/config/printer.cfg'):
+            say("Taken from stock's settings: " + line)
+        use_saved_values(tmp + '/config/printer.cfg')
     os.mkdir(tmp + '/logs')
     # Klipper rebuilds c_helper.so (and the Hi has no gcc) unless it is newer
     # than every source file, so set the times ourselves
@@ -522,10 +748,28 @@ def install():
     os.rename(tmp, BASE)
     shutil.copyfile(HERE + '/klipper_hi.init', NEW_INIT)
     os.chmod(NEW_INIT, 0o755)
+    os.chmod(COVER, 0o755)
+    place_config()
     os.sync()
     say("Installed in %s. The printer still starts stock Klipper." % (BASE,))
     if not os.path.exists(NEW_CONFIG):
         say("No printer config in this package: only connect_test.sh works.")
+
+
+def setup(untested_ok=False):
+    """A new printer in one go: install, switch, restart the boards."""
+    try:
+        check_idle(SOCK, "stock")
+    except Fail as e:
+        raise Fail("%s Nothing was changed." % (e,))
+    install(untested_ok)
+
+    def go():
+        switch('new', True)
+        say("One thing left, once, with an empty plate: type HI_SETUP in"
+            " Fluidd's console. It cleans the nozzle, finds the height of the"
+            " bed and saves it, in about 10 minutes.")
+    return detached('switch', go)
 
 
 def undo():
@@ -533,11 +777,13 @@ def undo():
     if running(NEW_KLIPPY):
         raise Fail("The new Klipper is still running. Run switch.sh stock,"
                    " power cycle, then run undo again.")
+    uncover()
     set_boot('stock')
-    if os.path.isdir(BASE + '/config'):
+    place_config()
+    if os.path.isdir(CONFIG):
         keep = '%s/config-%s' % (SAVED, time.strftime('%Y%m%d-%H%M%S'))
         os.makedirs(SAVED, exist_ok=True)
-        shutil.move(BASE + '/config', keep)
+        os.rename(CONFIG, keep)
         say("Your new-Klipper config was kept in %s" % (keep,))
     if os.path.exists(NEW_INIT):
         os.unlink(NEW_INIT)
@@ -555,7 +801,7 @@ PLAN = """Connect test. It will:
   4. wait until it is ready (at most %d s), save temperatures and log
   5. go back to stock with a second board restart (also after an error)
 What starts at boot is not changed: a power cycle always brings stock back.
-Worked both ways on one real Hi (2026-12-26).
+Worked both ways on one real Hi.
 """ + MOTORS_NOTE
 
 
@@ -686,8 +932,9 @@ def detached(name, work):
 
 
 def main(argv):
-    usage = ("usage: install.sh | switch.sh new|stock [--board-restart] |"
-             " switch.sh status|verify | undo.sh | connect_test.sh [--apply]")
+    usage = ("usage: install.sh [%s] | switch.sh new|stock [--board-restart] |"
+             " switch.sh status|verify | undo.sh | connect_test.sh [--apply]"
+             % (UNTESTED_FLAG,))
     cmd, args = (argv[0], argv[1:]) if argv else ('', [])
     try:
         if cmd == 'switch' and args == ['status']:
@@ -710,9 +957,14 @@ def main(argv):
             find_mcu_util()
             lock = locked()  # noqa: F841
             return detached('connect_test', connect_test)
-        elif cmd in ('install', 'undo') and not args:
+        elif cmd in ('setup', 'install') and args in ([], [UNTESTED_FLAG]):
             lock = locked()  # noqa: F841
-            install() if cmd == 'install' else undo()
+            if cmd == 'setup':
+                return setup(bool(args))
+            install(bool(args))
+        elif cmd == 'undo' and not args:
+            lock = locked()  # noqa: F841
+            undo()
         else:
             say(usage)
             return 2

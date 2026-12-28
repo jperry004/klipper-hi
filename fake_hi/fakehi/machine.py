@@ -49,7 +49,15 @@ START = {'x': 133., 'y': 133., 'z': 150., 'z1': 150., 'e': 0.}
 BED_TILT_X = 0.0008
 BED_TILT_Y = -0.0005
 BED_CENTER = (133., 133.)
+# Behind the plate: the pad where the nozzle is cleaned. Real Hi, 2026-12-27
+PAD_Y = 262.
+PAD_Z = -1.5
 CRASH_DEPTH = 1.0
+# Hi file: the accelerometers' cs pins, X on the nozzle board, Y on the bed's
+ACCEL_PINS = {('nozzle_mcu', 'PA4'): 'x', ('bed_mcu', 'PA4'): 'y'}
+# fake: each axis shakes like a weight on a spring, Hz and damping ratio
+RESONANCE = {'x': 41., 'y': 57.}
+DAMPING = 0.08
 AMBIENT = 25.
 # fake heating: degrees per second at full power from cold, and heat loss
 # per second per degree above ambient
@@ -272,6 +280,8 @@ class Machine:
 
     # ---- the physics
     def bed_surface(self, x, y):
+        if y > PAD_Y:
+            return PAD_Z
         return (BED_TILT_X * (x - BED_CENTER[0])
                 + BED_TILT_Y * (y - BED_CENTER[1]))
 
@@ -427,7 +437,21 @@ class Machine:
                 self.traffic.note("fake: %s disconnected (board_lost)"
                                   % (sc.lost_board,))
 
-    # ---- TMC2208 uart (Z and Z1 drivers, Hi file)
+    # ---- TMC2208 uart (Z, Z1 and extruder drivers, Hi file)
+    def driver_fault(self, mcu, uart, gstat):
+        """A TMC2208 that reset itself (GSTAT reset, datasheet: it then has
+        its power-on registers) or reports an error (GSTAT drv_err/uv_cp)."""
+        found = [k for k in self.tmc_regs if k[:2] == (mcu, uart)]
+        assert found, (mcu, uart, sorted(self.tmc_regs))
+        for key in found:
+            regs = self.tmc_regs[key]
+            if gstat & 1:
+                for reg in list(regs):
+                    if reg not in (TMC_IFCNT, TMC_IOIN):
+                        regs[reg] = 0
+            regs[TMC_GSTAT] = gstat
+        self.traffic.note("fake: driver %s %s GSTAT=%d" % (mcu, uart, gstat))
+
     def tmc_transfer(self, mcu, uart, write, read):
         bits = int.from_bytes(write, 'little')
         nbytes = (len(write) * 8) // 10

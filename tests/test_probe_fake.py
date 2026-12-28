@@ -96,7 +96,7 @@ class HiProbeFakeTest(unittest.TestCase):
         self.assertEqual(rc, 0, rep)
         self.assertTrue(rep["passed"], rep)
         self.assertEqual(rep["broken_rules"], [])
-        self.assertTrue(any("early-trigger limit" in e
+        self.assertTrue(any("touched something" in e
                             for e in rep["klipper_errors"]))
 
         rc, rep, _ = run_fake(self.d, "probe_uneven", self.uneven_cfg,

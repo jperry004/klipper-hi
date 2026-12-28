@@ -100,5 +100,56 @@
    "0xbc": "cdcccc3d",
    "0xbd": "0000a041"
   }
+ },
+ "_source_power_on": "Hi log: hi_data/log_excerpts/motors_after_power_on.txt (2026-11-28, stock's first start 44 s after a power-on). power_on: what each motor answered to a read (06 02) before stock wrote it. stock_writes: the 19 values stock wrote (06 01), the only writes the fake accepts.",
+ "power_on": {
+  "0x81": {
+   "0x46": "00009643",
+   "0x56": "295c0f3d",
+   "0x57": "00007041",
+   "0x66": "00002040",
+   "0x6f": "6666a63f",
+   "0x74": "0000803f",
+   "0xad": "ff00",
+   "0xbb": "cdcccc3d"
+  },
+  "0x82": {
+   "0x29": "9a99193f",
+   "0x2a": "6f12833a",
+   "0x2b": "899bd03d",
+   "0x46": "00009643",
+   "0x56": "295c0f3d",
+   "0x57": "00007041",
+   "0x66": "00002040",
+   "0x6f": "6666a63f",
+   "0x74": "0000803f",
+   "0xad": "ff00",
+   "0xbb": "cdcccc3d"
+  }
+ },
+ "stock_writes": {
+  "0x81": {
+   "0x46": "0000c842",
+   "0x56": "7b14ae3d",
+   "0x57": "00004842",
+   "0x66": "00000040",
+   "0x6f": "9a99993f",
+   "0x74": "00002041",
+   "0xad": "0100",
+   "0xbb": "9a99993e"
+  },
+  "0x82": {
+   "0x29": "14ae473f",
+   "0x2a": "3480b73a",
+   "0x2b": "a516ca3d",
+   "0x46": "0000c842",
+   "0x56": "b81e853d",
+   "0x57": "00004842",
+   "0x66": "00000040",
+   "0x6f": "9a99993f",
+   "0x74": "00002041",
+   "0xad": "0100",
+   "0xbb": "9a99993e"
+  }
  }
 }

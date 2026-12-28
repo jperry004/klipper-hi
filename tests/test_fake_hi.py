@@ -132,7 +132,8 @@ class MotorBusTest(unittest.TestCase):
             ('82 00 11 02', 'f7 82 04 00 11 02 14'),
             ('81 00 06 02 0c', 'f7 81 05 00 06 02 00 ba'),
             ('81 00 06 02 0d', 'f7 81 07 00 06 33 33 33 3f ec'),
-            ('82 00 06 02 56', 'f7 82 07 00 06 32 1e 85 3d 17'),
+            # The motors start with the power-on value (motors_after_power_on)
+            ('82 00 06 02 56', 'f7 82 07 00 06 29 5c 0f 3d 9e'),
             ('82 00 06 01 56 b8 1e 85 3d', 'f7 82 07 00 06 b8 1e 85 3d ba'),
             ('81 00 06 03', 'f7 81 04 00 06 01 21'),
             ('81 00 0c 05', ''),
@@ -220,6 +221,23 @@ class MotorBusTest(unittest.TestCase):
         machine.move('x', 1., 0.)
         self.assertFalse(machine.read_pin('mcu', 'PA8'))
 
+    def test_settings_start_as_after_a_power_on(self):
+        machine, bus, traffic = make()
+        c = BusClient(bus)
+        wake(machine, c)
+        # X 0x46 reads 300 after a power-on, stock writes 100 (Hi log)
+        self.assertEqual(c.send(0x81, bytes.fromhex('00 06 02 46')).hex(' '),
+                         'f7 81 07 00 06 00 00 96 43 09')
+        c.send(0x81, bytes.fromhex('00 06 01 46 00 00 c8 42'))
+        self.assertEqual(c.send(0x81, bytes.fromhex('00 06 02 46')).hex(' '),
+                         'f7 81 07 00 06 00 00 c8 42 d4')
+        self.assertEqual(traffic.broken_rules, [])
+        # Any other value, or a setting stock doesn't write, breaks a rule
+        c.send(0x81, bytes.fromhex('00 06 01 46 00 00 96 43'))
+        c.send(0x82, bytes.fromhex('00 06 01 0d 33 33 33 3f'))
+        self.assertEqual(len(traffic.broken_rules), 2, traffic.broken_rules)
+        self.assertIn("not stock's value", traffic.broken_rules[0])
+
     def test_forbidden_and_unknown_motor_commands(self):
         machine, bus, traffic = make()
         c = BusClient(bus)
@@ -255,10 +273,10 @@ class BoardTest(unittest.TestCase):
         b = board('mcu', machine, traffic)
         h = FakeHost(b)
         h.send("allocate_oids count=4")
-        r = h.send("config_spi oid=0 pin=PA4 cs_active_high=0")
+        r = h.send("config_spi_without_cs oid=0")
         self.assertTrue(b.is_shutdown)
         self.assertIn('shutdown', [m['#name'] for m in r])
-        self.assertIn("doesn't understand: config_spi",
+        self.assertIn("doesn't understand: config_spi_without_cs",
                       traffic.broken_rules[0])
         r = h.send("get_config")
         self.assertEqual(r[0]['is_shutdown'], 1)
@@ -363,6 +381,7 @@ class MachineTest(unittest.TestCase):
         self.assertEqual(m.pos['y'], 273.)
         m.move('x', CUTTER_X + 1 - m.pos['x'], 0.)
         m.move('z', 5., 0.)
+        m.pos['y'] = 130.  # over the plate, not the pad behind it
         m.pos['z'] = m.pos['z1'] = 0.
         m.move('z', -2.5, 0.)
         m.move('z1', -2.5, 0.)

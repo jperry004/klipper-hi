@@ -74,6 +74,12 @@ while True:
     conn.close()
 '''
 
+# The new Klipper for tests that need no fake boards: same API, state in
+# new.json
+NEW_KLIPPY = (STOCK_KLIPPY
+              .replace("root = sys.argv[1]", "root = os.environ['HI_ROOT']")
+              .replace("/stock.json", "/new.json"))
+
 STOCK_INIT = r'''#!/bin/sh /etc/rc.common
 START=55
 start() {
@@ -101,6 +107,8 @@ procd_set_param() {
     shift
     CMD="$*"
 }
+# OpenWrt's default, which an init script may replace
+restart() { stop; start; }
 procd_close_instance() {
     echo "start new" >> "$HI_ROOT/events"
     $CMD >/dev/null 2>&1 &
@@ -109,6 +117,13 @@ procd_close_instance() {
 . "$script"
 case $action in
     start) if [ -n "${USE_PROCD:-}" ]; then start_service; else start; fi ;;
+    restart)
+        if [ -n "${USE_PROCD:-}" ]; then
+            sh "$HI_ROOT/etc/rc.common" "$script" stop
+            sh "$HI_ROOT/etc/rc.common" "$script" start
+        else
+            restart
+        fi ;;
     stop)
         if [ -n "${USE_PROCD:-}" ]; then
             echo "stop new" >> "$HI_ROOT/events"
@@ -118,6 +133,31 @@ case $action in
             stop
         fi ;;
 esac
+'''
+
+# Stand-ins for mount -o bind and umount of one file: the mount point gets the
+# file's content until umount, and $HI_ROOT/proc/mounts lists it
+MOUNT = r'''
+import os, shutil, sys
+root = os.environ['HI_ROOT']
+mounts = root + '/proc/mounts'
+lines = open(mounts).read().splitlines() if os.path.exists(mounts) else []
+if os.path.basename(sys.argv[0]) == 'mount':
+    assert sys.argv[1:3] == ['-o', 'bind'], sys.argv
+    src, dst = sys.argv[3:5]
+    assert os.path.isfile(src) and os.path.isfile(dst)
+    shutil.copyfile(dst, '%s/proc/under.%d' % (root, len(lines)))
+    shutil.copyfile(src, dst)
+    lines.append('udisk %s ext4 rw 0 0' % dst)
+else:
+    dst = sys.argv[1]
+    at = [i for i, l in enumerate(lines) if l.split()[1] == dst]
+    if not at:
+        sys.exit(1)
+    shutil.copyfile('%s/proc/under.%d' % (root, at[-1]), dst)
+    del lines[at[-1]]
+with open(mounts, 'w') as f:
+    f.write(''.join(l + '\n' for l in lines))
 '''
 
 MCU_UTIL = r'''
@@ -163,7 +203,7 @@ class HiCopy:
         self.tmp = pathlib.Path(tempfile.mkdtemp(prefix='hi_'))
         self.root = self.tmp / 'root'
         r = self.root
-        for d in ('etc/init.d', 'etc/rc.d', 'usr/bin', 'tmp', 'dev',
+        for d in ('etc/init.d', 'etc/rc.d', 'usr/bin', 'tmp', 'dev', 'proc',
                   'usr/share/klipper/klippy', 'usr/share/klippy-env/bin',
                   'usr/share/moonraker', 'mnt/UDISK/printer_data/logs',
                   'mnt/UDISK/printer_data/config'):
@@ -181,6 +221,7 @@ class HiCopy:
         self.script('usr/bin/mcu_util',
                     '#!%s\n%s' % (sys.executable, MCU_UTIL))
         self.stock(state='ready')
+        self.boards()
         self.mcu({})
         (r / 'events').write_text('')
         self.package = self.tmp / 'package'
@@ -196,8 +237,15 @@ class HiCopy:
         (self.package / 'lib').mkdir()
         shutil.copy(str(host_c_helper()),
                     str(self.package / 'lib' / 'c_helper-softfp.so'))
+        bin_dir = self.tmp / 'bin'
+        bin_dir.mkdir()
+        for name in ('mount', 'umount'):
+            p = bin_dir / name
+            p.write_text('#!%s\n%s' % (sys.executable, MOUNT))
+            p.chmod(0o755)
         self.env = dict(os.environ, HI_ROOT=str(r), HI_SETTLE_TIMEOUT='3',
-                        HI_READY_TIMEOUT='30', HI_MCU_UTIL_TIMEOUT='3')
+                        HI_READY_TIMEOUT='30', HI_MCU_UTIL_TIMEOUT='3',
+                        PATH='%s:%s' % (bin_dir, os.environ['PATH']))
         self.env.pop('MCU_UTIL', None)
 
     def script(self, path, text):
@@ -209,6 +257,51 @@ class HiCopy:
         (self.root / 'stock.json').write_text(json.dumps(
             {'state': state, 'print': printing,
              'targets': targets or {'extruder': 0, 'heater_bed': 0}}))
+
+    def new(self, state='ready', printing='standby', targets=None):
+        """Swap the installed new Klipper for a stand-in, with this state."""
+        (self.root / 'new.json').write_text(json.dumps(
+            {'state': state, 'print': printing,
+             'targets': targets or {'extruder': 0, 'heater_bed': 0}}))
+        self.script('mnt/UDISK/klipper-hi/klipper/klippy/klippy.py',
+                    NEW_KLIPPY)
+
+    def new_in_package(self):
+        """The same stand-in, but before it is installed."""
+        (self.root / 'new.json').write_text(json.dumps(
+            {'state': 'ready', 'print': 'standby',
+             'targets': {'extruder': 0, 'heater_bed': 0}}))
+        (self.package / 'klipper/klippy/klippy.py').write_text(NEW_KLIPPY)
+
+    def boot_new(self):
+        """What a power cycle with the new Klipper set to boot leaves."""
+        subprocess.check_call(
+            ['sh', str(self.root / 'etc/rc.common'),
+             str(self.root / 'etc/init.d/klipper_hi'), 'start'],
+            env=self.env)
+        end = time.monotonic() + 10
+        while not (self.root / 'tmp/klippy_uds').exists():
+            assert time.monotonic() < end
+            time.sleep(0.05)
+        self.clear_events()
+
+    def run_init(self, name, action):
+        subprocess.check_call(
+            ['sh', str(self.root / 'etc/rc.common'),
+             str(self.root / 'etc/init.d' / name), action], env=self.env)
+
+    def boards(self, **versions):
+        """Stock's log with a "Loaded MCU" line per board (Hi log format).
+        Tested versions unless named; None leaves a board out."""
+        sys.path.insert(0, str(REPO / 'install'))
+        import hi_switch
+        have = dict(hi_switch.TESTED_BOARDS, **versions)
+        lines = ["[INFO] 2026-12-25 08:24:16,960 [root] [mcu:_mcu_identify:895]"
+                 " Loaded MCU '%s' 117 commands (%s / gcc: 9.2.1)\n"
+                 % (name, version)
+                 for name, version in sorted(have.items()) if version]
+        (self.root / 'mnt/UDISK/printer_data/logs/klippy.log').write_text(
+            ''.join(lines))
 
     def mcu(self, behaviour):
         (self.root / 'mcu.json').write_text(json.dumps(behaviour))

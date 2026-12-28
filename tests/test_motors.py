@@ -1,8 +1,10 @@
 # Small tests for the X/Y motor module. The motor here only gives scripted
 # answers; the full pretend motor belongs to fake_hi/.
 # Run from the repo root: python3 -m unittest discover tests
+import ast
 import contextlib
 import pathlib
+import re
 import sys
 import termios
 import unittest
@@ -14,6 +16,22 @@ sys.path.insert(0, str(KLIPPY))
 import mcu  # noqa: E402
 from extras import hi_motor  # noqa: E402
 from extras import hi_motor_proto as proto  # noqa: E402
+
+POWER_ON_LOG = (pathlib.Path(__file__).parents[1] / "hi_data" / "log_excerpts"
+                / "motors_after_power_on.txt")
+
+
+def power_on_log():
+    """[(sent, answer)] from stock's first start after a power-on (Hi log).
+    sent is without its f7 head and crc, as the log shows it."""
+    pairs = []
+    for line in POWER_ON_LOG.read_text().splitlines():
+        m = re.search(r"data_send:(b'.*') recv_result:(b'.*')$", line)
+        if m:
+            pairs.append((ast.literal_eval(m.group(1)),
+                          ast.literal_eval(m.group(2))))
+    return pairs
+
 
 # Both captured from a Hi's klippy.log
 HEALTHY = bytes.fromhex("f7 81 0b 00 0c 00 00 00 00 00 00 00 00 fb")
@@ -69,6 +87,45 @@ class ProtoTest(unittest.TestCase):
             self.assertIsNotNone(found, cut)
 
 
+class SettingsProtoTest(unittest.TestCase):
+    def test_table_is_the_19_writes_from_the_log(self):
+        writes = [(sent[0], sent[5], sent[6:]) for sent, answer
+                  in power_on_log() if sent[3:5] == b'\x06\x01']
+        self.assertEqual(len(writes), 19)
+        self.assertEqual(writes, [(addr, pid, value)
+                                  for addr in (0x81, 0x82)
+                                  for pid, value in proto.SETTINGS[addr]])
+
+    def test_only_table_writes_can_be_built(self):
+        for addr in (0x81, 0x82):
+            table = dict(proto.SETTINGS[addr])
+            for pid in range(256):
+                for value in (b'\x00\x00', b'\x00\x00\xc8\x42'):
+                    request = proto.SETTING_WRITE + (pid,) + tuple(value)
+                    if table.get(pid) != value:
+                        with self.assertRaises(ValueError):
+                            proto.build_request(addr, request)
+                if pid not in table:
+                    with self.assertRaises(ValueError):
+                        proto.build_request(addr, proto.setting_read(pid))
+        for pid in (0x09, 0x0a, 0x19, 0x5e):
+            self.assertNotIn(pid, dict(proto.SETTINGS[0x81]))
+            self.assertNotIn(pid, dict(proto.SETTINGS[0x82]))
+        with self.assertRaises(ValueError):
+            proto.build_request(0x83, proto.setting_read(0x46))
+
+    def test_floats_match_with_slack(self):
+        wanted = dict(proto.SETTINGS[0x82])[0x56]
+        import struct
+        self.assertTrue(proto.setting_matches(struct.pack('<f', 0.064999),
+                                              wanted))
+        self.assertFalse(proto.setting_matches(struct.pack('<f', 0.035),
+                                               wanted))
+        self.assertFalse(proto.setting_matches(b'\xaf', wanted))
+        self.assertTrue(proto.setting_matches(b'\x01\x00', b'\x01\x00'))
+        self.assertFalse(proto.setting_matches(b'\xff\x00', b'\x01\x00'))
+
+
 class CommandError(Exception):
     pass
 
@@ -106,6 +163,38 @@ class ScriptedLine:
         return data
 
 
+class SettingsLine(ScriptedLine):
+    """Also answers settings (06) like the Hi's motors after a power-on."""
+    def __init__(self, power_on=True):
+        ScriptedLine.__init__(self)
+        self.frames = []
+        # Stock's values, or the ones the motors start with at power-on
+        self.params = {a: dict(proto.SETTINGS[a]) for a in (0x81, 0x82)}
+        for sent, answer in power_on_log():
+            if power_on and sent[3:5] == b'\x06\x02':
+                self.params[sent[0]][sent[5]] = answer[5:-1]
+        self.refuse = None
+
+    def write(self, frame):
+        self.frames.append(frame)
+        addr = frame[1]
+        if frame[4] != 0x06:
+            return ScriptedLine.write(self, frame)
+        self.sent.append((addr, frame[4], frame[5]))
+        sub, data = frame[5], frame[6:-1]
+        if sub == 0x02:
+            payload = self.params[addr][data[0]]
+        elif sub == 0x01:
+            pid, value = data[0], data[1:]
+            if (addr, pid) == self.refuse:
+                value = bytes(len(value))
+            self.params[addr][pid] = value
+            payload = value
+        else:
+            payload = b'\x01'
+        self.waiting = reply(addr, 0, 0x06, payload)
+
+
 def healthy_answers():
     answers = {}
     for addr in (0x81, 0x82):
@@ -119,7 +208,7 @@ def healthy_answers():
 class MotorTest(unittest.TestCase):
     def setUp(self):
         self.now = 0.
-        self.line = ScriptedLine()
+        self.line = SettingsLine(power_on=False)
         self.line.answers = healthy_answers()
         self.objects = {name: mock.MagicMock() for name in (
             'gcode', 'pins', 'stepper_enable', 'toolhead', 'idle_timeout',
@@ -155,7 +244,7 @@ class MotorTest(unittest.TestCase):
         config.getfloat.side_effect = lambda name, default, **kw: default
         config.getsection.side_effect = pins.__getitem__
         patcher = mock.patch.object(hi_motor.serial, 'Serial',
-                                    return_value=self.line)
+                                    side_effect=lambda *a, **k: self.line)
         patcher.start()
         self.addCleanup(patcher.stop)
         self.motor = hi_motor.HiMotor(config)
@@ -199,6 +288,41 @@ class MotorTest(unittest.TestCase):
                          {'PB9': 0, 'PB10': 0, 'PB7': 1, 'PB8': 0})
         self.assertEqual(self.levels, before)
         self.objects['stepper_enable'].motor_off.assert_called_once()
+
+    def settings_line(self):
+        line = SettingsLine()
+        line.answers = self.line.answers
+        self.line = line
+        return line
+
+    def test_first_wake_writes_stocks_19_settings(self):
+        line = self.settings_line()
+        self.motor.wake()
+        self.assertTrue(self.motor.awake)
+        # Byte for byte what stock sent after a power-on (Hi log)
+        sent = [f[1:-1] for f in line.frames if f[4] == 0x06]
+        self.assertEqual(sent, [s for s, a in power_on_log()])
+        line.frames.clear()
+        self.motor.wake()
+        self.assertEqual([f for f in line.frames if f[4] == 0x06
+                          and f[5] != 0x02], [])
+        self.assertTrue(self.motor.awake)
+        for axis in 'xy':
+            for pid, wanted, have in self.motor.settings(axis):
+                self.assertEqual(have, wanted)
+
+    def test_refused_setting_stops_the_wake(self):
+        line = self.settings_line()
+        line.refuse = (0x82, 0x56)
+        with self.assertRaisesRegex(CommandError,
+                                    "Motor Y refused setting 0x56"):
+            self.motor.wake()
+        self.assertFalse(self.motor.awake)
+        # Not tried again: the address check ran once
+        self.assertEqual(line.sent.count((0x81, 0x0e, 0x02)), 1)
+        # X finished with 06 03, Y never did
+        self.assertIn((0x81, 0x06, 0x03), line.sent)
+        self.assertNotIn((0x82, 0x06, 0x03), line.sent)
 
     def test_wake_without_answer(self):
         before = dict(self.levels)

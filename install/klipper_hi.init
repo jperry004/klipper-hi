@@ -3,6 +3,8 @@
 # HI_ROOT is only set in tests, on a copy of the Hi's files.
 START=55
 USE_PROCD=1
+# As stock's script: the Hi runs its start scripts side by side
+DEPEND=fstab,mcu_update
 
 start_service() {
     R=${HI_ROOT:-}
@@ -11,10 +13,28 @@ start_service() {
         echo "klipper_hi: stock Klipper is set to start at boot, not starting"
         return 0
     fi
+    # After a power-on, make sure of it: the storage must be mounted, and
+    # mcu_update must be done with the boards, because it talks to them on the
+    # same lines. It writes this file at its end. Hi boot log: storage at 11 s,
+    # boards at 35 s.
+    while [ "$(cut -d. -f1 "$R/proc/uptime" 2>/dev/null || echo 999)" -lt 180 ]; do
+        [ -f "$R/tmp/.mcu_version" ] &&
+            [ -f "$R/mnt/UDISK/klipper-hi/klipper/klippy/klippy.py" ] && break
+        sleep 1
+    done
+    # While this one runs, stock's init script restarts this one instead of
+    # starting stock next to it (klipper_cover.sh). Gone after a power-off.
+    if ! grep -q " $R/etc/init.d/klipper " "$R/proc/mounts" 2>/dev/null; then
+        mount -o bind "$R/mnt/UDISK/klipper-hi/tools/klipper_cover.sh" \
+            "$R/etc/init.d/klipper" ||
+            echo "klipper_hi: could not cover stock's init script"
+    fi
+    # Through the link in Fluidd's config folder, so Moonraker finds it
+    CFG="$R/mnt/UDISK/printer_data/config/klipper-hi/printer.cfg"
+    [ -e "$CFG" ] || CFG="$R/mnt/UDISK/klipper-hi/config/printer.cfg"
     procd_open_instance
     procd_set_param command "$R/usr/share/klippy-env/bin/python" \
-        "$R/mnt/UDISK/klipper-hi/klipper/klippy/klippy.py" \
-        "$R/mnt/UDISK/klipper-hi/config/printer.cfg" \
+        "$R/mnt/UDISK/klipper-hi/klipper/klippy/klippy.py" "$CFG" \
         -l "$R/mnt/UDISK/printer_data/logs/klippy_hi.log" \
         -a "$R/tmp/klippy_uds"
     procd_close_instance

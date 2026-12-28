@@ -63,8 +63,7 @@ def main():
             ('/mnt/UDISK/printer_data', data),
             ('/mnt/UDISK/klipper-hi/hi_z', data + '/hi_z'),
             ('/mnt/UDISK/creality/userdata/config', data),
-            # The fake's nozzle is clean and its top switches are at 310
-            ('\nz_offset: 0.10\n', '\nz_offset: 0\n'),
+            # The fake's top switches are at 310
             ('[hi_z_align]\n', '[hi_z_align]\ntop_position: 310\n'),
             ('soak_time: 300', 'soak_time: %d' % (args.soak,))):
         assert old in text, old

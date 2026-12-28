@@ -1,18 +1,24 @@
 # Updates klipper-hi in place, on a printer that runs it. Runs on the printer,
 # from the file that make_update.py makes. Keeps the calibration that is saved
-# in printer.cfg, and the old files. Restarts Klipper, not the boards.
+# in printer.cfg, and the old files. Restarts Klipper, and the boards too when
+# they need that: the new settings use other pins, or a board had stopped.
 import os
 import shutil
 import sys
 import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+FILES = HERE + '/files'
 sys.dont_write_bytecode = True
+# The tools that come with the update, else the installed ones
 sys.path.insert(0, os.path.dirname(HERE) + '/tools')
+if os.path.exists(FILES + '/tools/hi_switch.py'):
+    sys.path.insert(0, FILES + '/tools')
 import hi_switch as hs  # noqa: E402
 
 MARK = '\n#*# <---------------------- SAVE_CONFIG ---------------------->'
-FILES = HERE + '/files'
+# The printer's own choices: an update never replaces them
+KEEP = ('config/options.cfg',)
 
 
 def update():
@@ -29,7 +35,11 @@ def update():
     for top, dirs, names in os.walk(FILES):
         for name in names:
             src = os.path.join(top, name)
-            new.append((src, os.path.relpath(src, FILES)))
+            rel = os.path.relpath(src, FILES)
+            if rel in KEEP and os.path.exists(hs.BASE + '/' + rel):
+                hs.say("Kept this printer's %s" % (rel,))
+                continue
+            new.append((src, rel))
     for src, rel in new:
         dest = hs.BASE + '/' + rel
         if os.path.exists(dest):
@@ -37,15 +47,22 @@ def update():
             shutil.copy2(dest, old + '/' + rel)
     for src, rel in new:
         dest = hs.BASE + '/' + rel
-        shutil.copyfile(src, dest + '.new')
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        # copy2 keeps the mode: klipper_cover.sh must stay executable
+        shutil.copy2(src, dest + '.new')
         if dest == hs.NEW_CONFIG and saved[1]:
             with open(dest + '.new', 'a') as f:
                 f.write(saved[1] + saved[2])
         os.replace(dest + '.new', dest)
+        if rel == 'tools/klipper_hi.init':
+            shutil.copyfile(src, hs.NEW_INIT + '.new')
+            os.chmod(hs.NEW_INIT + '.new', 0o755)
+            os.replace(hs.NEW_INIT + '.new', hs.NEW_INIT)
+    for line in hs.take_printer_values(hs.STOCK_CONFIG, hs.NEW_CONFIG):
+        hs.say("Taken from stock's settings: " + line)
+    hs.use_saved_values(hs.NEW_CONFIG)
     # So Fluidd can show and edit the new Klipper's settings
-    link = hs.hi('/mnt/UDISK/printer_data/config/klipper-hi')
-    if not os.path.lexists(link):
-        os.symlink(hs.BASE + '/config', link)
+    hs.place_config()
     os.sync()
     hs.say("%d files updated. The old ones are in %s" % (len(new), old))
     hs.say("Restarting the new Klipper (not the boards)...")
@@ -55,6 +72,11 @@ def update():
     hs.start_new()
     state = hs.wait_state(hs.SOCK, ('ready', 'error', 'shutdown'),
                           hs.READY_TIMEOUT)
+    if state == 'error' and "mcu '" in hs.api(hs.SOCK, 'info')[
+            'state_message'].lower():
+        hs.say("The boards have to restart too.")
+        hs.switch('new', True)
+        state = hs.klipper_state(hs.SOCK)
     if state != 'ready':
         raise hs.Fail("It is not ready (%s). %s" % (state, hs.POWER_CYCLE))
     st = hs.query(hs.SOCK, {'hi_z_align': None})

@@ -1,17 +1,22 @@
 # Pause on a motor fault, Cancel pauses first, load and unload, cold grab,
 # buzzer and ramming: real prints on the live fake Hi.
 # Slow: set FAKE_HI_SKIP_LIVE=1 to run only the fast checks.
+import contextlib
 import os
 import pathlib
+import shutil
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 
 import test_hi_config as hi_config  # noqa: E402
+from fakehi import machine  # noqa: E402
+from fakehi.klipper_api import KlipperError  # noqa: E402
 from fakehi.motors import ERR_TRACKING  # noqa: E402
 
 MAKE_CONFIG = hi_config.make_config
@@ -46,10 +51,13 @@ class RammingFastTest(unittest.TestCase):
 
 @unittest.skipIf(hi_config.SKIP, "FAKE_HI_SKIP_LIVE=1")
 class ExtrasTest(unittest.TestCase):
-    def printer(self):
-        """A printer with a folder for a buzzer, and a quicker mesh."""
+    def printer(self, options=None):
+        """A printer with a folder for a buzzer, and a quicker mesh.
+        options: another options.cfg, such as the release's."""
         def quicker(folder, *args):
             path = MAKE_CONFIG(folder, *args)
+            if options:
+                shutil.copy(str(options), folder + "/options.cfg")
             os.makedirs(folder + "/pwm/pwm6")
             text = pathlib.Path(path).read_text()
             for old, new in (
@@ -191,6 +199,8 @@ class ExtrasTest(unittest.TestCase):
             self.until(p, lambda: self.said(p, "probe: at") > 2)
             p.hi.bus.fault('x')
             self.until(p, lambda: self.state(p) == 'shutdown', 30.)
+            self.assertIn("press Firmware Restart", p.klippy.request(
+                'info', {})['state_message'])
             time.sleep(3.)
             self.assertEqual(p.machine.heaters_on(), [])
 
@@ -216,6 +226,19 @@ class ExtrasTest(unittest.TestCase):
             self.assertFalse(p.query('hi_motor')['fault_pause'])
             self.clean(p)
 
+    def test_release_options_cancel_at_once(self):
+        with self.printer(hi_config.ROOT / "release/config/options.cfg") as p:
+            self.printing(p)
+            self.cancel(p)
+            p.wait('cancelled')
+            self.assertFalse(self.said(p, "Paused, not cancelled"))
+            self.assertEqual(p.machine.heaters_on(), [])
+            # Ramming is off
+            objects = p.klippy.request('objects/list', {})['objects']
+            self.assertIn('gcode_macro CANCEL_PRINT', objects)
+            self.assertNotIn('gcode_macro REMOVE_PART_DYNAMIC', objects)
+            self.clean(p)
+
     def test_pause_left_over_from_before(self):
         # An old pause must not keep a new print from pausing
         with self.printer() as p:
@@ -225,6 +248,53 @@ class ExtrasTest(unittest.TestCase):
             self.assertFalse(p.query('pause_resume')['is_paused'])
             self.cancel(p)
             p.wait('paused')
+            self.clean(p)
+
+    def test_no_filament(self):
+        with self.printer() as p:
+            # No print starts without it
+            self.filament(p, False)
+            time.sleep(2.)
+            p.start(START % "" + LONG)
+            p.wait('error')
+            self.assertIn("No filament", p.query('print_stats')['message'])
+            self.assertEqual(p.machine.heaters_on(), [])
+            self.filament(p, True)
+            time.sleep(2.)
+            # It runs out in a print that is hotter than 220 C
+            self.printing(p)
+            p.gcode("M104 S230")
+            time.sleep(1.)
+            self.filament(p, False)
+            p.wait('paused')
+            with self.assertRaises(Exception) as e:
+                p.gcode("RESUME")
+            self.assertIn("No filament", str(e.exception))
+            self.assertTrue(p.query('pause_resume')['is_paused'])
+            self.assertEqual(p.query('extruder')['target'], 140.)
+            # New filament, loaded as hot as the print
+            before = p.machine.pos['e']
+            self.filament(p, True)
+            time.sleep(2.)
+            self.assertAlmostEqual(p.machine.pos['e'], before, delta=.01)
+            peak = [0.]
+            done = threading.Event()
+
+            def watch():
+                while not done.wait(.05):
+                    peak[0] = max(peak[0], p.machine.temperatures()['nozzle'])
+            thread = threading.Thread(target=watch, daemon=True)
+            thread.start()
+            p.gcode("LOAD_MATERIAL")
+            done.set()
+            thread.join(10.)
+            self.assertGreater(peak[0], 228.)
+            self.assertAlmostEqual(p.machine.pos['e'], before + 66., delta=.1)
+            self.assertEqual(p.query('extruder')['target'], 140.)
+            p.gcode("RESUME")
+            time.sleep(2.)
+            self.assertEqual(p.query('print_stats')['state'], 'printing')
+            self.assertEqual(p.query('extruder')['target'], 230.)
             self.clean(p)
 
     def test_grab_load_and_unload(self):
@@ -238,18 +308,31 @@ class ExtrasTest(unittest.TestCase):
             self.until(p, lambda: not sensor()['filament_detected'], 10.)
             time.sleep(2.)
             start = e()
-            p.gcode("GRAB_FILAMENT")
-            time.sleep(1.)
-            self.assertAlmostEqual(e(), start, delta=.01)
+            # HelixScreen's Hi build would run it before every load
+            self.assertNotIn('gcode_macro grab_filament',
+                             p.query('configfile')['settings'])
+            self.assertIn('gcode_macro load_material',
+                          p.query('configfile')['settings'])
             # Pushed in by hand with a cold nozzle: the gears turn 4 mm
             self.filament(p, True)
             self.until(p, lambda: e() > start + 3.9, 10.)
             time.sleep(1.)
             self.assertAlmostEqual(e() - start, 4., delta=.05)
             self.assertEqual(p.query('extruder')['target'], 0.)
-            # Load grabs once more, then pushes 66 mm through
+            # Load heats and pushes 66 mm through. The gears must not turn
+            # before the nozzle is hot: they would strip loaded filament
+            cold = []
+
+            def watch():
+                while p.machine.temperatures()['nozzle'] < 200.:
+                    cold.append(e())
+                    time.sleep(.05)
+            thread = threading.Thread(target=watch, daemon=True)
+            thread.start()
             p.gcode("LOAD_MATERIAL")
-            self.assertAlmostEqual(e() - start, 74., delta=.1)
+            thread.join(10.)
+            self.assertAlmostEqual(max(cold) - start, 4., delta=.05)
+            self.assertAlmostEqual(e() - start, 70., delta=.1)
             self.assertAlmostEqual(p.query('gcode_move')['position'][0], 0.,
                                    delta=.1)
             self.assertEqual(p.query('extruder')['target'], 0.)
@@ -272,6 +355,19 @@ class ExtrasTest(unittest.TestCase):
                                         'enabled': True})
             self.assertFalse(p.query('pause_resume')['is_paused'])
             self.assertEqual(p.query('extruder')['target'], 0.)
+            self.clean(p)
+
+    def test_measures_input_shaping(self):
+        with self.printer() as p:
+            # Nothing to see in Fluidd: no advice to flash the boards
+            self.assertEqual(p.query('configfile')['warnings'], [])
+            p.gcode("G28")
+            p.gcode("SHAPER_CALIBRATE FREQ_START=30 FREQ_END=70 HZ_PER_SEC=2")
+            found = p.query('configfile')['save_config_pending_items'][
+                'input_shaper']
+            for axis, freq in machine.RESONANCE.items():
+                self.assertAlmostEqual(float(found['shaper_freq_' + axis]),
+                                       freq, delta=2.)
             self.clean(p)
 
     def test_buzzer(self):
@@ -303,6 +399,90 @@ class ExtrasTest(unittest.TestCase):
             self.assertAlmostEqual(min(low), 2., delta=.3)
             self.assertTrue([z for z in low if abs(z - 9.) < .3], low)
             self.assertEqual(p.machine.heaters_on(), [])
+            self.clean(p)
+
+    def test_restart_with_a_warm_nozzle(self):
+        # Klipper itself leaves a heater on that runs below 5%, and then the
+        # board stops itself
+        with self.printer() as p:
+            p.gcode("M104 S34")
+            self.until(p, lambda: p.query('extruder')['temperature'] > 33.)
+            self.until(p, lambda: .001 < p.query('extruder')['power'] < .045)
+            with contextlib.suppress(KlipperError):
+                p.gcode("RESTART")
+            time.sleep(6.)
+            p.klippy.connect()
+            self.until(p, lambda: self.state(p) != 'startup')
+            self.assertEqual(self.state(p), 'ready', p.klippy.output[-5:])
+            self.assertEqual(p.machine.shutdowns, [])
+            self.assertEqual(p.machine.heaters_on(), [])
+
+    def test_setup_of_a_new_printer(self):
+        # As it is after the install: nothing calibrated, only stock's number
+        with mock.patch.object(machine, 'Z_TOP', 304.18), \
+                hi_config.Printer(z_pos=None, top=None, zmax=294.68) as p:
+            with contextlib.suppress(KlipperError):
+                p.gcode("HI_SETUP BED=40 SOAK=1")
+            time.sleep(6.)
+            p.klippy.connect()
+            self.until(p, lambda: self.state(p) != 'startup')
+            self.assertEqual(self.state(p), 'ready', p.klippy.output[-5:])
+            z = p.query('hi_z_align')
+            self.assertTrue(z['calibrated'])
+            self.assertAlmostEqual(z['top_position'], 304.18, delta=.03)
+            self.assertEqual(p.machine.shutdowns, [])
+            self.clean(p)
+
+    def test_nozzle_clean(self):
+        with self.printer() as p:
+            p.gcode("G28 X Y")
+            seen = []
+            clean = threading.Thread(target=p.gcode, args=("NOZ_CLEAR\nM400",))
+            clean.start()
+            while clean.is_alive():
+                seen.append((p.machine.position(),
+                             p.machine.heaters['extruder'].temp))
+                time.sleep(.02)
+            pad = [(pos, temp) for pos, temp in seen if pos['y'] > 265.5
+                   and pos['z'] < 0.]
+            # Pressed hot along the pad, rubbed in the brush while it cooled,
+            # and lifted cold
+            hot = [pos['x'] for pos, temp in pad if temp > 172.]
+            self.assertLess(min(hot), 104.)
+            self.assertGreater(max(hot), 125.)
+            brush = [(pos, temp) for pos, temp in pad if pos['x'] > 150.]
+            self.assertGreater(max(pos['x'] for pos, temp in brush), 160.)
+            self.assertGreater(max(pos['y'] for pos, temp in brush), 267.5)
+            self.assertAlmostEqual(
+                min(pos['z'] for pos, temp in brush), -1.3, delta=.1)
+            self.assertLess(max(temp for pos, temp in brush), 172.)
+            self.assertLess(pad[-1][1], 123.)
+            self.assertGreater(min(pos['z'] for pos, temp in seen), -1.7)
+            self.assertAlmostEqual(p.machine.position()['x'], -18.5, delta=.1)
+            self.assertEqual(p.query('extruder')['target'], 120.)
+            p.gcode("TURN_OFF_HEATERS")
+            self.clean(p)
+
+    def test_photo_after_a_print(self):
+        # The owner's farm app homes Y after a print and moves the bed for a
+        # photo. The camera sits on the gantry, so Z has to stay there.
+        photo = "G28 Y\nG90\nG1 Y130 F6000\nM400"
+        with self.printer() as p:
+            p.start(START % "" + "G1 X200 Y100 E1 F3000\nEND_PRINT\n")
+            self.until(p, lambda: p.query('print_stats')['state']
+                       not in ('standby', 'printing'))
+            self.assertEqual(p.query('print_stats')['state'], 'complete')
+            z = p.machine.position()['z']
+            self.assertLess(z, 60.)
+            for i in range(2):
+                p.gcode(photo)
+                self.assertAlmostEqual(p.machine.position()['z'], z, delta=.1)
+                self.assertEqual(p.query('toolhead')['homed_axes'], 'y')
+                p.gcode("G1 Y260 F6000\nM400\nM84")
+            # Z homes as always, and after that nobody parked the head
+            p.gcode("G28\nG1 Z10 F600\nM400\nM84")
+            p.gcode(photo)
+            self.assertGreater(p.machine.position()['z'], 290.)
             self.clean(p)
 
 

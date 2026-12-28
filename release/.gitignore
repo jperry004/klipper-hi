@@ -1,0 +1,9 @@
+*.so
+*.o
+*.pyc
+__pycache__/
+*.log
+*.gcode
+*.3mf
+install_hi.py
+SHA256SUMS

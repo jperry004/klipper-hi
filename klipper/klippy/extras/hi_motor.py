@@ -19,6 +19,9 @@ import serial
 
 from . import hi_motor_proto as proto
 
+# What to send in when a motor refuses its settings
+REPORT = ("If it happens again, please report this message and"
+          " klippy_hi.log in an issue.")
 ADDRS = {'x': 0x81, 'y': 0x82}          # Hi config
 STALL_PINS = {'x': 'PA8', 'y': 'PA6'}   # Hi config
 # termios.error is not an OSError
@@ -32,12 +35,11 @@ WAKE_ATTEMPTS = 3
 STALL_RELEASE_TIME = 0.3
 # A lost reply is not a fault (K2 code), so only tell the user. But a motor
 # that raises its stall pin and then doesn't answer is treated as a fault
-# while printing (PR #1 review), since nothing else would catch it. Owner
-# confirmed this behaviour on 2026-12-25.
+# while printing, since nothing else would catch it.
 MISSED_REPLIES_WARN = 3
 # X's switch is on the nozzle board and its motor on the main board, so
 # Klipper stops homing when one of them is late. Its limit of 25 ms is too
-# short for the Hi's computer: 1 of 4 homings failed on a real Hi (2026-12-27).
+# short for the Hi's computer: 1 of 4 homings failed on a real Hi.
 # In this time X moves 3 mm at its homing speed.
 HOMING_LINK_TIMEOUT = 0.1
 # A print that isn't paused this long after a fault is stopped instead
@@ -68,6 +70,7 @@ class HiMotor:
         # Axes that lost their place in a fault. Homing them clears it.
         self.lost = set()
         self.fault_test = None
+        self._refused = None
         self.status = {a: {'ok': False, 'stall': False,
                            'errors': [], 'warnings': []} for a in ADDRS}
         self._setup_wake_pins(config)
@@ -82,7 +85,7 @@ class HiMotor:
         self.printer.register_event_handler('homing:home_rails_end',
                                             self._homed)
         for name in ('WAKE', 'STALL', 'STATUS', 'CLEAR', 'FAULT_PAUSE',
-                     'FAULT_TEST'):
+                     'FAULT_TEST', 'SETTINGS'):
             func = getattr(self, 'cmd_HI_MOTOR_' + name)
             self.gcode.register_command('HI_MOTOR_' + name, func,
                                         desc=func.__doc__)
@@ -116,7 +119,7 @@ class HiMotor:
 
     # A motor signals trouble on its stall pin, so look at once instead of
     # waiting for the next poll. Stock does its check from a pin event too
-    # (Hi log, key789). Any change counts, so polarity doesn't matter.
+    # (Hi log). Any change counts, so polarity doesn't matter.
     def _setup_stall_pins(self, config):
         buttons = self.printer.load_object(config, 'buttons')
         for axis in sorted(ADDRS):
@@ -222,13 +225,15 @@ class HiMotor:
             self.awake = True
             return
         for attempt in range(1, WAKE_ATTEMPTS + 1):
+            self._refused = None
             try:
                 self._wake_once()
                 break
             except self.printer.command_error as e:
                 logging.warning("hi_motor: wake %d of %d failed: %s",
                                 attempt, WAKE_ATTEMPTS, e)
-                if attempt == WAKE_ATTEMPTS:
+                # A motor that refuses a setting won't take it the next time
+                if attempt == WAKE_ATTEMPTS or self._refused:
                     raise
         self.awake = True
 
@@ -249,8 +254,56 @@ class HiMotor:
         finally:
             self._write_pins(before)
         for axis in sorted(ADDRS):
+            self._apply_settings(axis)
+        for axis in sorted(ADDRS):
             self._set_stall_mode(axis, proto.STALL_PRINTING)
             self._clear_and_check(axis)
+
+    # After a power-on the motors start on other settings than stock prints
+    # with (HARDWARE.md). Stock corrects them at its first start, so do the
+    # same: only what differs, into working memory, never anything else.
+    def _read_setting(self, axis, pid):
+        status, payload = self._query(axis, proto.setting_read(pid))
+        return payload
+
+    def _apply_settings(self, axis):
+        addr = ADDRS[axis]
+        written = 0
+        for pid, wanted in proto.SETTINGS[addr]:
+            have = self._read_setting(axis, pid)
+            if proto.setting_matches(have, wanted):
+                continue
+            status, echo = self._query(axis, proto.setting_write(addr, pid))
+            if echo != wanted:
+                self._refused = axis
+                raise self.printer.command_error(
+                    "Motor %s refused setting 0x%02x (sent %s, it answered"
+                    " %s). Turn the printer off and on again. %s"
+                    % (axis.upper(), pid, wanted.hex(), echo.hex(), REPORT))
+            written += 1
+        if not written:
+            return
+        status, payload = self._query(axis, proto.SETTING_END)
+        if payload != b'\x01':
+            self._refused = axis
+            raise self.printer.command_error(
+                "Motor %s did not take its new settings (answered %s). Turn"
+                " the printer off and on again. %s" % (axis.upper(),
+                                                       payload.hex(), REPORT))
+        logging.info("hi_motor: motor %s: %d settings written", axis,
+                     written)
+
+    def settings(self, axis):
+        """[(id, wanted, actual)] for HI_MOTOR_SETTINGS. Reads only."""
+        self._check_awake()
+        out = []
+        for pid, wanted in proto.SETTINGS[ADDRS[axis]]:
+            if self.file_check:
+                have = wanted
+            else:
+                have = self._read_setting(axis, pid)
+            out.append((pid, wanted, have))
+        return out
 
     def arm_stall(self, axis):
         """Stall mode 1, which stock sets on both motors while homing."""
@@ -477,6 +530,21 @@ class HiMotor:
     def cmd_HI_MOTOR_FAULT_TEST(self, gcmd):
         "Act once as if a motor faulted, to test the pause: AXIS=X|Y"
         self.fault_test = self._get_axis(gcmd)
+
+    def cmd_HI_MOTOR_SETTINGS(self, gcmd):
+        "Show the X/Y motor settings: wanted (stock's) and actual. Reads only"
+        lines = []
+        for axis in sorted(ADDRS):
+            for pid, wanted, have in self.settings(axis):
+                try:
+                    actual = "%.6g" % (proto.setting_value(have),)
+                except ValueError:
+                    actual = "unreadable (%s)" % (have.hex(),)
+                lines.append("%s 0x%02x: wanted %.6g, actual %s%s" % (
+                    axis.upper(), pid, proto.setting_value(wanted), actual,
+                    "" if proto.setting_matches(have, wanted)
+                    else "  DIFFERENT"))
+        gcmd.respond_info("\n".join(lines))
 
     def cmd_HI_MOTOR_CLEAR(self, gcmd):
         "Clear a motor's faults: AXIS=X|Y"
