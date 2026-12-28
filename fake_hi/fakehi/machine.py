@@ -53,6 +53,11 @@ BED_CENTER = (133., 133.)
 PAD_Y = 262.
 PAD_Z = -1.5
 CRASH_DEPTH = 1.0
+# Hi file: the accelerometers' cs pins, X on the nozzle board, Y on the bed's
+ACCEL_PINS = {('nozzle_mcu', 'PA4'): 'x', ('bed_mcu', 'PA4'): 'y'}
+# fake: each axis shakes like a weight on a spring, Hz and damping ratio
+RESONANCE = {'x': 41., 'y': 57.}
+DAMPING = 0.08
 AMBIENT = 25.
 # fake heating: degrees per second at full power from cold, and heat loss
 # per second per degree above ambient

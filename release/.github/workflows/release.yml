@@ -1,0 +1,64 @@
+# Builds install_hi.py and SHA256SUMS. On a tag v*, also makes a DRAFT
+# release with them. A person checks the draft and publishes it by hand.
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # git describe needs the tags: Fluidd shows it as the version
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build install_hi.py
+        run: |
+          pip install ziglang==0.17.1
+          python3 install/make_installer.py install_hi.py
+          sha256sum install_hi.py > SHA256SUMS
+          cat SHA256SUMS
+      - name: Check install_hi.py
+        run: |
+          python3 - <<'EOF'
+          import base64, io, re, tarfile
+          text = open('install_hi.py').read()
+          data = re.search(r'DATA = """\n(.*?)\n"""', text, re.S).group(1)
+          tar = tarfile.open(fileobj=io.BytesIO(base64.b64decode(data)))
+          names = tar.getnames()
+          for need in ('klipper-hi-package/klipper/klippy/klippy.py',
+                       'klipper-hi-package/tools/hi_switch.py',
+                       'klipper-hi-package/config/printer.cfg',
+                       'klipper-hi-package/config/options.cfg',
+                       'klipper-hi-package/lib/c_helper-softfp.so',
+                       'klipper-hi-package/lib/c_helper-hardfp.so'):
+              assert need in names, need
+          version = tar.extractfile(
+              'klipper-hi-package/klipper/klippy/.version').read().decode()
+          print("Package version:", version.strip(), "-", len(names), "files")
+          compile(text, 'install_hi.py', 'exec')
+          EOF
+      - uses: actions/upload-artifact@v4
+        with:
+          name: install_hi
+          path: |
+            install_hi.py
+            SHA256SUMS
+      - name: Draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" install_hi.py SHA256SUMS \
+            --draft --prerelease --verify-tag \
+            --title "klipper-hi $GITHUB_REF_NAME" \
+            --notes "See CHANGELOG.md and INSTALL.md. Check install_hi.py against SHA256SUMS before you use it."

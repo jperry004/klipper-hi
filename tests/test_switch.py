@@ -1,9 +1,11 @@
 # Install, switch, undo and the board restart rules, on a pretend copy of
 # the Hi's files. No printer and no fake boards needed.
 # Run from the repo root: python3 -m unittest discover tests
+import io
 import os
 import subprocess
 import sys
+import tarfile
 import time
 import unittest
 
@@ -13,6 +15,7 @@ sys.path.insert(0, str(REPO / 'install'))
 sys.path.insert(0, str(REPO / 'klipper' / 'klippy'))
 import configfile  # noqa: E402
 import hi_switch  # noqa: E402
+import make_installer  # noqa: E402
 import make_update  # noqa: E402
 
 # Stock's saved settings on a Hi (shape of hi_data/config/printer.cfg, with
@@ -105,7 +108,7 @@ class SwitchTest(unittest.TestCase):
         # Nothing was started, stopped or sent to the boards
         self.assertEqual(self.hi.events(), [])
 
-    def test_install_takes_the_printers_own_values_and_links_the_config(self):
+    def test_install_takes_the_printers_own_values_and_places_the_config(self):
         (self.hi.root / 'mnt/UDISK/printer_data/config/printer.cfg'
          ).write_text(STOCK_SAVED)
         out = self.ok('install')
@@ -118,12 +121,100 @@ class SwitchTest(unittest.TestCase):
             'extruder': {'control': 'pid', 'pid_kp': '24.100',
                          'pid_ki': '1.800', 'pid_kd': '80.200'},
             'heater_bed': {'max_power': '0.750000'}})
-        link = self.hi.root / 'mnt/UDISK/printer_data/config/klipper-hi'
-        self.assertEqual(os.readlink(str(link)), str(base / 'config'))
+        # The real files are in Fluidd's folder: Moonraker follows links
+        real = self.hi.root / 'mnt/UDISK/printer_data/config/klipper-hi'
+        self.assertFalse(real.is_symlink())
+        self.assertTrue((real / 'printer.cfg').exists())
+        self.assertEqual(os.readlink(str(base / 'config')), str(real))
         self.assertTrue(os.access(str(base / 'tools/klipper_cover.sh'),
                                   os.X_OK))
         self.ok('undo')
-        self.assertFalse(os.path.lexists(str(link)))
+        self.assertFalse(os.path.lexists(str(real)))
+        # Settings of someone else are never overwritten
+        real.mkdir()
+        self.assertIn("is in the way", self.refused('install'))
+        self.assertFalse(base.exists())
+
+    def one_paste(self, *args):
+        """Run make_installer's file like `python -` over SSH does."""
+        data = io.BytesIO()
+        with tarfile.open(fileobj=data, mode='w:gz') as tar:
+            tar.add(str(self.hi.package), 'klipper-hi-package')
+        python = self.hi.root / 'usr/share/klippy-env/bin/python'
+        res = subprocess.run([str(python), '-'] + list(args),
+                             env=self.hi.env,
+                             input=make_installer.text(data.getvalue()
+                                                       ).encode(),
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             timeout=200)
+        self.assertFalse((self.hi.root
+                          / 'mnt/UDISK/klipper-hi-package').exists())
+        return res.returncode, res.stdout.decode()
+
+    def test_one_paste_install(self):
+        # A stand-in for the new Klipper: there are no boards here
+        self.hi.new_in_package()
+        self.hi.boot_stock()
+        code, out = self.one_paste()
+        self.assertEqual(code, 0, out)
+        self.assertIn("New Klipper is ready.", out)
+        self.assertIn("HI_SETUP", out.strip().splitlines()[-1])
+        self.assertEqual(self.hi.events(), GOOD_RESTART + ['start new'])
+        self.assertTrue(self.link('S55klipper_hi'))
+        self.assertFalse(self.link('S55klipper'))
+        # Again: it is there already
+        code, out = self.one_paste()
+        self.assertEqual(code, 1, out)
+        self.assertIn("Already installed", out)
+
+    def test_one_paste_install_not_in_a_print(self):
+        self.hi.stock(printing='printing')
+        self.hi.boot_stock()
+        code, out = self.one_paste()
+        self.assertEqual(code, 1, out)
+        self.assertIn("a print is running", out)
+        self.assertIn("Nothing was changed.", out)
+        self.assertEqual(self.hi.stock_snapshot(), self.before)
+        self.assertFalse((self.hi.root / 'mnt/UDISK/klipper-hi').exists())
+        self.assertEqual(self.hi.events(), [])
+
+    def test_untested_board_firmware_changes_nothing(self):
+        self.hi.boards(nozzle_mcu='abcdef12')
+        out = self.refused('install')
+        self.assertIn("nozzle_mcu: abcdef12 (tested: 23f337b2)", out)
+        self.assertIn("Nothing was changed.", out)
+        self.assertIn("--untested-boards", out)
+        self.assertNotIn("  mcu:", out)
+        self.assertFalse((self.hi.root / 'mnt/UDISK/klipper-hi').exists())
+        self.assertEqual(self.hi.stock_snapshot(), self.before)
+        out = self.ok('install', '--untested-boards')
+        self.assertIn("Going on anyway", out)
+        self.assertTrue((self.hi.root / 'mnt/UDISK/klipper-hi').exists())
+
+    def test_board_firmware_not_in_the_log(self):
+        self.hi.boards(bed_mcu=None)
+        out = self.refused('install')
+        self.assertIn("bed_mcu: not found", out)
+        self.assertIn("RESTART", out)
+        self.assertFalse((self.hi.root / 'mnt/UDISK/klipper-hi').exists())
+
+    def test_install_says_cfs_is_not_supported(self):
+        out = self.ok('install')
+        self.assertIn("CFS", out)
+        self.assertIn("Board firmware: the tested versions.", out)
+
+    def test_one_paste_install_untested_boards(self):
+        self.hi.new_in_package()
+        self.hi.boot_stock()
+        self.hi.boards(mcu='0000000-other')
+        code, out = self.one_paste()
+        self.assertEqual(code, 1, out)
+        self.assertIn("mcu: 0000000-other", out)
+        self.assertEqual(self.hi.events(), [])
+        self.assertFalse((self.hi.root / 'mnt/UDISK/klipper-hi').exists())
+        code, out = self.one_paste('--untested-boards')
+        self.assertEqual(code, 0, out)
+        self.assertIn("New Klipper is ready.", out)
 
     def test_printer_values_only_where_ours_has_none(self):
         stock = self.hi.tmp / 'stock.cfg'

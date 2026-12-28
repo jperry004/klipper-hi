@@ -35,7 +35,7 @@
 #   probe_minimum_z
 #       Lowest Z a probe may command when the sensor does not trigger.
 #       -0.60 mm is the K2 prtouch_mainline.py probe_minimum_z default (K2
-#       value; bounds the Hi's position_min=-5). Owner confirmed 2026-12-25.
+#       value; bounds the Hi's position_min=-5).
 #   max_probe_travel
 #       Maximum descent below the starting Z for a normal (non-G28) probe.
 #       10 mm is K2 prtouch max_dis_bef_g28 default (K2 value).
@@ -54,8 +54,8 @@ from . import manual_probe
 from . import probe as probe_helpers
 from . import hi_probe_mcu as mcu_proto
 
-# INTERFACES.md: hi_probe is the owner string for the shared pins.
-REMAP_OWNER = 'hi_probe'
+# INTERFACES.md: the name hi_probe holds the shared pins under.
+REMAP_NAME = 'hi_probe'
 # Hi config [prtouch_v3] values (hi_data/config/printer.cfg).
 HI_DEFAULTS = {
     'step_swap_pin': '!PC7',
@@ -76,17 +76,17 @@ DEFAULT_PROBE_MINIMUM_Z = -0.60
 DEFAULT_MAX_PROBE_TRAVEL = 10.0
 # Not a Hi value: the least checking that stops an uneven nozzle reading.
 # The Hi's own samples=1 / samples_tolerance=0.5 accept touches 0.4 mm off
-# (fake Hi probe_uneven, PR #3 review); samples=2 with Klipper's default
-# samples_tolerance=0.1 stops them on the fake. Owner confirmed 2026-12-25.
+# (fake Hi probe_uneven); samples=2 with Klipper's default
+# samples_tolerance=0.1 stops them on the fake.
 MIN_SAMPLES = 2
 MAX_SAMPLES_TOLERANCE = 0.1
 # The sensor reacts to a change in load. If it starts while the nozzle still
-# rests on the bed, lifting off reads as the next touch (real Hi, 2026-12-27).
+# rests on the bed, lifting off reads as the next touch (real Hi).
 # So let the nozzle hang still first, and start again if it reads early.
 SETTLE_TIME = 0.15
 ARM_TRIES = 3
 # With a hot nozzle the sensor sometimes feels a touch in the air, just as the
-# nozzle starts down again (real Hi, 2026-12-27: 2 of 13). Stock then feels
+# nozzle starts down again (real Hi: 2 of 13). Stock then feels
 # again (its ZHOME), so do the same, after a longer wait. Something really
 # lying on the bed is there every time.
 EARLY_TRIES = 10
@@ -275,7 +275,7 @@ class HiProbeEndstopWrapper:
 
     def _acquire(self):
         if not self._acquired:
-            self.remap.acquire(REMAP_OWNER)
+            self.remap.acquire(REMAP_NAME)
             self._acquired = True
             if self.hotend_fan:
                 fan = self.printer.lookup_object(self.hotend_fan)
@@ -290,7 +290,7 @@ class HiProbeEndstopWrapper:
             fan = self.printer.lookup_object(self.hotend_fan)
             fan.fan_speed, self._fan_was = self._fan_was, None
         try:
-            self.remap.release(REMAP_OWNER)
+            self.remap.release(REMAP_NAME)
         except Exception:
             logging.exception("hi_probe: failed to release shared pins")
 
@@ -458,10 +458,12 @@ class HiProbeEndstopWrapper:
                               or trigger_phys_z <= self.max_trigger_z):
                     break
                 if attempt == EARLY_TRIES:
+                    # Seen on a real Hi: a cold drop of plastic, 1.08 mm
                     raise self.printer.command_error(
-                        "hi_probe: probe triggered at Z=%.4f, above the"
-                        " early-trigger limit Z=%.4f"
-                        % (trigger_phys_z, self.max_trigger_z))
+                        "The nozzle touched something %.2f mm above the bed."
+                        " Is the plate empty? Then it is plastic on the"
+                        " nozzle: run NOZ_CLEAR and home again."
+                        % (trigger_phys_z,))
                 self._stop_streams()
                 gcmd.respond_info("Probe: felt something at Z=%.2f, above the"
                                   " bed. Trying again" % (trigger_phys_z,))

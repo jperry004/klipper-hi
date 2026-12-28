@@ -3,8 +3,9 @@
 #
 #   python3 batch_wrapper.py RESULT_JSON KLIPPY_ARGS...
 #
-# It only listens in: klipper/ is not changed. It records gcode errors,
-# unknown gcode commands, startup errors and where the toolhead ended.
+# It only listens in, and says that there is filament: klipper/ is not
+# changed. It records gcode errors, unknown gcode commands, startup errors and
+# where the toolhead ended.
 #
 # This file is part of klipper-hi and may be distributed under the GNU GPLv3.
 import json
@@ -61,7 +62,18 @@ def __init__(self, *args, **kw):
     return orig_init(self, *args, **kw)
 
 
-from extras import heaters  # noqa: E402
+from extras import filament_switch_sensor, heaters  # noqa: E402
+
+orig_runout_helper = filament_switch_sensor.RunoutHelper.__init__
+
+
+def runout_helper(self, config):
+    # File mode has no sensors, and START_PRINT wants filament
+    orig_runout_helper(self, config)
+    self.filament_present = True
+
+
+filament_switch_sensor.RunoutHelper.__init__ = runout_helper
 
 orig_set_temp = heaters.Heater.set_temp
 orig_turn_off = heaters.PrinterHeaters.turn_off_all_heaters
