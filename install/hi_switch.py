@@ -47,9 +47,10 @@ NEW_INIT = hi('/etc/init.d/klipper_hi')
 NEW_LINK = hi('/etc/rc.d/S55klipper_hi')
 # Mounted over STOCK_INIT while the new Klipper runs (klipper_hi.init)
 COVER = BASE + '/tools/klipper_cover.sh'
-# Fluidd's config folder shows the new Klipper's settings through this, and
-# the new Klipper is started with this path so Moonraker finds them
-CONFIG_LINK = hi('/mnt/UDISK/printer_data/config/klipper-hi')
+# The new Klipper's settings are here, in Fluidd's config folder, and
+# BASE/config is a link to it. Not the other way round: the Hi's Moonraker
+# follows links, and then says the settings are outside its folder.
+CONFIG = hi('/mnt/UDISK/printer_data/config/klipper-hi')
 LINK_RECORD = BASE + '/stock_link'
 MANIFEST = BASE + '/stock_files.sha256'
 # The new Klipper's remembered Z (hi_z_align)
@@ -684,15 +685,23 @@ def load_test(lib):
                           stderr=subprocess.DEVNULL).returncode == 0
 
 
-def make_config_link():
-    if os.path.isdir(BASE + '/config') and not os.path.lexists(CONFIG_LINK):
-        os.symlink(BASE + '/config', CONFIG_LINK)
+def place_config():
+    """Settings that are still in BASE/config go to Fluidd's folder."""
+    if os.path.islink(BASE + '/config') or not os.path.isdir(BASE + '/config'):
+        return
+    if os.path.islink(CONFIG):  # an older install
+        os.unlink(CONFIG)
+    os.rename(BASE + '/config', CONFIG)
+    os.symlink(CONFIG, BASE + '/config')
 
 
 def install(untested_ok=False):
     package = os.path.dirname(HERE)
     if os.path.exists(BASE) or os.path.exists(NEW_INIT):
         raise Fail("Already installed. Run undo.sh first.")
+    if os.path.isdir(CONFIG) and not os.path.islink(CONFIG):
+        raise Fail("The folder %s is in the way. Move it away first. Nothing"
+                   " was changed." % (CONFIG,))
     say(NO_CFS)
     check_boards(untested_ok)
     for need in (PYTHON, STOCK_INIT, package + '/klipper/klippy/klippy.py'):
@@ -740,7 +749,7 @@ def install(untested_ok=False):
     shutil.copyfile(HERE + '/klipper_hi.init', NEW_INIT)
     os.chmod(NEW_INIT, 0o755)
     os.chmod(COVER, 0o755)
-    make_config_link()
+    place_config()
     os.sync()
     say("Installed in %s. The printer still starts stock Klipper." % (BASE,))
     if not os.path.exists(NEW_CONFIG):
@@ -770,12 +779,11 @@ def undo():
                    " power cycle, then run undo again.")
     uncover()
     set_boot('stock')
-    if os.path.islink(CONFIG_LINK):
-        os.unlink(CONFIG_LINK)
-    if os.path.isdir(BASE + '/config'):
+    place_config()
+    if os.path.isdir(CONFIG):
         keep = '%s/config-%s' % (SAVED, time.strftime('%Y%m%d-%H%M%S'))
         os.makedirs(SAVED, exist_ok=True)
-        shutil.move(BASE + '/config', keep)
+        os.rename(CONFIG, keep)
         say("Your new-Klipper config was kept in %s" % (keep,))
     if os.path.exists(NEW_INIT):
         os.unlink(NEW_INIT)

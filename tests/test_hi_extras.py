@@ -199,6 +199,8 @@ class ExtrasTest(unittest.TestCase):
             self.until(p, lambda: self.said(p, "probe: at") > 2)
             p.hi.bus.fault('x')
             self.until(p, lambda: self.state(p) == 'shutdown', 30.)
+            self.assertIn("press Firmware Restart", p.klippy.request(
+                'info', {})['state_message'])
             time.sleep(3.)
             self.assertEqual(p.machine.heaters_on(), [])
 
@@ -248,6 +250,53 @@ class ExtrasTest(unittest.TestCase):
             p.wait('paused')
             self.clean(p)
 
+    def test_no_filament(self):
+        with self.printer() as p:
+            # No print starts without it
+            self.filament(p, False)
+            time.sleep(2.)
+            p.start(START % "" + LONG)
+            p.wait('error')
+            self.assertIn("No filament", p.query('print_stats')['message'])
+            self.assertEqual(p.machine.heaters_on(), [])
+            self.filament(p, True)
+            time.sleep(2.)
+            # It runs out in a print that is hotter than 220 C
+            self.printing(p)
+            p.gcode("M104 S230")
+            time.sleep(1.)
+            self.filament(p, False)
+            p.wait('paused')
+            with self.assertRaises(Exception) as e:
+                p.gcode("RESUME")
+            self.assertIn("No filament", str(e.exception))
+            self.assertTrue(p.query('pause_resume')['is_paused'])
+            self.assertEqual(p.query('extruder')['target'], 140.)
+            # New filament, loaded as hot as the print
+            before = p.machine.pos['e']
+            self.filament(p, True)
+            time.sleep(2.)
+            self.assertAlmostEqual(p.machine.pos['e'], before, delta=.01)
+            peak = [0.]
+            done = threading.Event()
+
+            def watch():
+                while not done.wait(.05):
+                    peak[0] = max(peak[0], p.machine.temperatures()['nozzle'])
+            thread = threading.Thread(target=watch, daemon=True)
+            thread.start()
+            p.gcode("LOAD_MATERIAL")
+            done.set()
+            thread.join(10.)
+            self.assertGreater(peak[0], 228.)
+            self.assertAlmostEqual(p.machine.pos['e'], before + 66., delta=.1)
+            self.assertEqual(p.query('extruder')['target'], 140.)
+            p.gcode("RESUME")
+            time.sleep(2.)
+            self.assertEqual(p.query('print_stats')['state'], 'printing')
+            self.assertEqual(p.query('extruder')['target'], 230.)
+            self.clean(p)
+
     def test_grab_load_and_unload(self):
         with self.printer() as p:
             def e():
@@ -259,18 +308,31 @@ class ExtrasTest(unittest.TestCase):
             self.until(p, lambda: not sensor()['filament_detected'], 10.)
             time.sleep(2.)
             start = e()
-            p.gcode("GRAB_FILAMENT")
-            time.sleep(1.)
-            self.assertAlmostEqual(e(), start, delta=.01)
+            # HelixScreen's Hi build would run it before every load
+            self.assertNotIn('gcode_macro grab_filament',
+                             p.query('configfile')['settings'])
+            self.assertIn('gcode_macro load_material',
+                          p.query('configfile')['settings'])
             # Pushed in by hand with a cold nozzle: the gears turn 4 mm
             self.filament(p, True)
             self.until(p, lambda: e() > start + 3.9, 10.)
             time.sleep(1.)
             self.assertAlmostEqual(e() - start, 4., delta=.05)
             self.assertEqual(p.query('extruder')['target'], 0.)
-            # Load grabs once more, then pushes 66 mm through
+            # Load heats and pushes 66 mm through. The gears must not turn
+            # before the nozzle is hot: they would strip loaded filament
+            cold = []
+
+            def watch():
+                while p.machine.temperatures()['nozzle'] < 200.:
+                    cold.append(e())
+                    time.sleep(.05)
+            thread = threading.Thread(target=watch, daemon=True)
+            thread.start()
             p.gcode("LOAD_MATERIAL")
-            self.assertAlmostEqual(e() - start, 74., delta=.1)
+            thread.join(10.)
+            self.assertAlmostEqual(max(cold) - start, 4., delta=.05)
+            self.assertAlmostEqual(e() - start, 70., delta=.1)
             self.assertAlmostEqual(p.query('gcode_move')['position'][0], 0.,
                                    delta=.1)
             self.assertEqual(p.query('extruder')['target'], 0.)
@@ -293,6 +355,19 @@ class ExtrasTest(unittest.TestCase):
                                         'enabled': True})
             self.assertFalse(p.query('pause_resume')['is_paused'])
             self.assertEqual(p.query('extruder')['target'], 0.)
+            self.clean(p)
+
+    def test_measures_input_shaping(self):
+        with self.printer() as p:
+            # Nothing to see in Fluidd: no advice to flash the boards
+            self.assertEqual(p.query('configfile')['warnings'], [])
+            p.gcode("G28")
+            p.gcode("SHAPER_CALIBRATE FREQ_START=30 FREQ_END=70 HZ_PER_SEC=2")
+            found = p.query('configfile')['save_config_pending_items'][
+                'input_shaper']
+            for axis, freq in machine.RESONANCE.items():
+                self.assertAlmostEqual(float(found['shaper_freq_' + axis]),
+                                       freq, delta=2.)
             self.clean(p)
 
     def test_buzzer(self):

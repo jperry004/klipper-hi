@@ -34,15 +34,22 @@ under Options if you want a first Cancel to only pause.
 
 ## Load and unload
 
-- `LOAD_MATERIAL`: push the filament in until it stops, then run it. It heats
-  to 220 C and pushes filament through at the chute.
+- `LOAD_MATERIAL`: push the filament in until the gears grip it, then run it.
+  It heats to 220 C and pushes filament through at the chute.
 - `QUIT_MATERIAL`: heats and pulls the filament out in one piece. There is no
   filament cutter here.
 
 When you push filament in on a cold nozzle, the gears turn 4 mm so they hold
-it. This is always on.
+it. This is always on. With a warm nozzle they don't: hold the filament until
+`LOAD_MATERIAL` pulls it in.
 
-Both refuse during a print. Pause first.
+Both refuse during a print. Pause first. In a pause they heat to the print's
+own temperature if that is higher than 220 C.
+
+When the filament runs out, the print pauses. Push new filament in, run
+`LOAD_MATERIAL`, then `RESUME`. No print starts or resumes without filament in
+the head. If the sensor is broken, `SET_FILAMENT_SENSOR SENSOR=filament_sensor
+ENABLE=0` turns it off until the next restart.
 
 ## First-layer height
 
@@ -55,6 +62,10 @@ babysteps in Fluidd during a print. Then type `Z_OFFSET_APPLY_PROBE` and
 Before each print it compares the bed height with this printer's normal one.
 If it is off, it cleans the nozzle and measures again. Dirt on the nozzle tip
 is the usual cause.
+
+If `G28` stops with "The nozzle touched something", look at the plate. If it
+is empty, plastic sticks to the nozzle, often after loading filament. Run
+`NOZ_CLEAR`, then `G28` again.
 
 ## Options
 
@@ -79,7 +90,30 @@ again, open an issue with that message and `klippy_hi.log`.
 
 `HI_MOTOR_SETTINGS` shows the motors' settings. It only reads.
 
+## Input shaping
+
+The values stock measured are taken over at the install. To measure them
+again, with an empty plate, type in Fluidd's console, one after the other:
+
+    G28
+    SHAPER_CALIBRATE
+    SAVE_CONFIG
+
+It shakes X, then Y, about 1.5 minutes each, and takes 5 minutes in all. It
+shows what it found for each shaper type and picks one. `SAVE_CONFIG` keeps
+that one and restarts Klipper.
+
+On the Hi it can pick `3hump_ei`. That leaves the least ringing but rounds
+corners more. `mzv` is a good middle way: after `SAVE_CONFIG`, put `mzv` and
+its frequency from the list into the last block of `printer.cfg`, then type
+`RESTART`.
+
+## Restart buttons
+
+- **Restart** (`RESTART`): Klipper only, about 10 seconds. For changed settings.
+- **Firmware Restart** (`FIRMWARE_RESTART`): the boards too, about a minute. This
+  is the way back after an error or an emergency stop. It refuses in a print.
+
 ## Never
 
-- `FIRMWARE_RESTART`: it locks up the Hi until a power cycle. Use `RESTART`.
-- Flashing the boards. klipper-hi works with the firmware they have.
+Flash the boards. klipper-hi works with the firmware they have.

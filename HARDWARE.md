@@ -64,5 +64,6 @@ X and Y home with switches, not by motor stall.
 
 ## Known traps
 - The new Klipper refuses the Hi's `[temperature_sensor mcu_temp]` (not supported on gd32f303xe). Leave it out.
-- FIRMWARE_RESTART locks up the Hi until a power cycle.
+- Klipper's own FIRMWARE_RESTART resets the boards, and then they wait for Creality's `mcu_util`: the Hi is locked up until a power cycle. Ours restarts the boards with `mcu_util` instead (`hi_restart.py`).
+- The Hi's Moonraker follows links, so a link in its config folder is not enough: the settings must really be there, or Fluidd shows a warning.
 - **K2:** Klipper runs on the second CPU core with `[gcode_arcs] resolution: 1.0`. Finer arcs caused "Timer too close".

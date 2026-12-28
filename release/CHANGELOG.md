@@ -12,7 +12,12 @@ First public beta.
 - X/Y motor settings written after each power-on, as stock does
 - A motor fault or an extruder driver reset pauses the print
 - Pause, resume, cancel, load, unload, buzzer
+- A print doesn't start or resume without filament in the head
+- Load and unload in a pause heat to the print's own temperature if that is
+  above 220 C
+- Measuring input shaping with the Hi's own sensors
+- Fluidd's Restart and Firmware Restart buttons both work
 - Options in `options.cfg`: cancel that first pauses, ramming (both off)
 - The installer stops on board firmware it was not tested with
-- Not supported: CFS, Creality's screen and app, timelapse, measuring input
-  shaping
+- Not supported: CFS, Creality's screen and app, timelapse, going on after a
+  power cut

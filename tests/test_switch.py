@@ -108,7 +108,7 @@ class SwitchTest(unittest.TestCase):
         # Nothing was started, stopped or sent to the boards
         self.assertEqual(self.hi.events(), [])
 
-    def test_install_takes_the_printers_own_values_and_links_the_config(self):
+    def test_install_takes_the_printers_own_values_and_places_the_config(self):
         (self.hi.root / 'mnt/UDISK/printer_data/config/printer.cfg'
          ).write_text(STOCK_SAVED)
         out = self.ok('install')
@@ -121,12 +121,19 @@ class SwitchTest(unittest.TestCase):
             'extruder': {'control': 'pid', 'pid_kp': '24.100',
                          'pid_ki': '1.800', 'pid_kd': '80.200'},
             'heater_bed': {'max_power': '0.750000'}})
-        link = self.hi.root / 'mnt/UDISK/printer_data/config/klipper-hi'
-        self.assertEqual(os.readlink(str(link)), str(base / 'config'))
+        # The real files are in Fluidd's folder: Moonraker follows links
+        real = self.hi.root / 'mnt/UDISK/printer_data/config/klipper-hi'
+        self.assertFalse(real.is_symlink())
+        self.assertTrue((real / 'printer.cfg').exists())
+        self.assertEqual(os.readlink(str(base / 'config')), str(real))
         self.assertTrue(os.access(str(base / 'tools/klipper_cover.sh'),
                                   os.X_OK))
         self.ok('undo')
-        self.assertFalse(os.path.lexists(str(link)))
+        self.assertFalse(os.path.lexists(str(real)))
+        # Settings of someone else are never overwritten
+        real.mkdir()
+        self.assertIn("is in the way", self.refused('install'))
+        self.assertFalse(base.exists())
 
     def one_paste(self, *args):
         """Run make_installer's file like `python -` over SSH does."""

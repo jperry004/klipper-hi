@@ -8,7 +8,7 @@ This repo (`klipper-hi`) stays the place where the work happens. The new repo on
 
 ## 1. Start here
 
-- Newest code: branch `one-paste-install` (pull request 19). It is the top of a stack: 12 <- 13 <- ... <- 19, all unmerged. Look for newer ones first. Branch off the top.
+- Newest code: branch `fully-working` (pull request 22). It is the top of a stack: 12 <- 13 <- ... <- 22, all unmerged. Look for newer ones first. Branch off the top.
 - Read `AGENTS.md` (rules), `docs/HANDOVER.md` section 1 (what works), `install/README.md`, `HARDWARE.md`. That is enough.
 - Test setup: `docs/HANDOVER.md` section 2.
 
@@ -24,6 +24,7 @@ This repo (`klipper-hi`) stays the place where the work happens. The new repo on
 | `hi_motor.py`, `hi_motor_proto.py` | K2-OpenKlipper (Hark Tech), with parts of Jacob10383's K2 Plus firmware |
 | `hi_probe.py`, `hi_probe_mcu.py` | Klipper's `probe.py`, K2-OpenKlipper (Grant Harkness) |
 | `hi_driver_reset.py` | Klipper's `tmc.py` |
+| `hi_lis2dw.py` | K2-OpenKlipper (Hark Tech), after Creality's `lis2dw.py` (Zhou.XianMing, Kevin O'Connor) |
 
 - README says: not affiliated with Creality or the Klipper project, use at your own risk, no support promised.
 
@@ -70,7 +71,7 @@ Short, plain sentences. After every command: what it shows when it worked.
 | `CHANGELOG.md` | From `0.1.0-beta.1` on |
 | `.github/ISSUE_TEMPLATE` | Asks for the version, the board versions and the log, and to remove serial numbers and addresses first |
 
-**Say honestly what is missing or untested:** CFS, printing from Creality's own screen and app, measuring input shaping (it uses the values stock saved), timelapse. Anything you can't find in `docs/HANDOVER.md` as working on a real printer counts as untested.
+**Say honestly what is missing or untested:** CFS, printing from Creality's own screen and app, timelapse, going on after a power cut. Anything you can't find in `docs/HANDOVER.md` as working on a real printer counts as untested.
 
 ## 6. Steps
 
@@ -87,10 +88,10 @@ Short, plain sentences. After every command: what it shows when it worked.
 | Gate | Who | On 2026-12-27 |
 |---|---|---|
 | Power off and on, twice: starts by itself, motor settings written | someone at the printer | not done |
-| Ten jobs in a row without help | test printer | first one is printing |
+| Ten jobs in a row without help | test printer | 1 of 10 done |
 | One-paste install on a second Hi that still runs stock, and back again | owner | not done |
-| Load, unload, runout, a restart from Fluidd | someone at the printer | not done |
-| Pull requests 12 to 19 and yours merged | owner | open |
+| Unload and runout. Load and Fluidd's Restart are done | someone at the printer | not done |
+| Pull requests 12 to 22 merged, and the one in the release repo | owner | open |
 | Scan clean, licence notices checked | you | |
 
 Everything else can be ready before that. Until the gates are passed the repo stays private, and the version stays `0.1.0-beta.1`.
@@ -129,3 +130,35 @@ Copy FOLDER over a clone of the new repo, commit, push a branch. A tag `v*` ther
 `HI_RELEASE_FILE=install_hi.py python3 -m unittest discover -s tests -p test_release_file.py` tries a built file on the copy of the Hi's files.
 
 `tests/test_slicer_files.py` runs the file check on both sliced files in `fake_hi/samples/`, with this repo's options and with the release's. Both pass.
+
+## 11. Second export: what changed since the first one
+
+Written 2026-12-28. The release repo's branch `first-release` (commit `63bc02e`) is exactly the export of `public-release` (pull request 21). Pull request 22, branch `fully-working`, is newer and goes over it. Nothing was published yet, so the version stays `0.1.0-beta.1`.
+
+**15 files change, 3 of them are new** (`hi_lis2dw.py`, `hi_old_boards.py`, `hi_refuse.py`):
+
+| Change | Files | On a real printer |
+|---|---|---|
+| Fluidd's Firmware Restart restarts the boards with `mcu_util -c` and `-s`. It was blocked before | `hi_restart.py` | yes, idle and after an emergency stop, 38 seconds |
+| Heaters off for good before a restart. A warm nozzle stopped its board | `hi_restart.py` | yes |
+| The settings really are in Fluidd's config folder, a link stays at the old place | `install/hi_switch.py`, `install/update.py` | yes, by an update. Not yet by a fresh install |
+| No advice in Fluidd to flash the boards. It goes to the log | `hi_old_boards.py` | yes |
+| Input shaping can be measured | `hi_lis2dw.py`, `config/printer.cfg` | yes |
+| No print starts or resumes without filament | `config/macros.cfg` | no |
+| Load makes no cold grab any more, only pushing filament in does. `GRAB_FILAMENT` is gone | `config/macros.cfg` | Load without it: yes. Pushing filament in: no |
+| Load and unload in a pause heat as hot as the print | `config/macros.cfg` | no |
+| Refusals say only their message | `hi_refuse.py`, `config/macros.cfg` | no |
+| Plain words when the nozzle touches something too early | `hi_probe.py` | no, only the stop itself |
+
+The docs in `release/` say the same.
+
+**Tried already, for the export of `fully-working`:** scan clean, 259 files. `install_hi.py` builds, and `test_release_file.py` passes with it (2 tests). `test_slicer_files.py` passes.
+
+**Do**
+1. Export `fully-working` (section 10). It must say `Scan clean: 259 files`.
+2. In the release repo: a new branch from `first-release`, delete everything but `.git`, copy the export in, one commit, a pull request into `first-release`. No force push.
+3. Run the `release` Action on that branch by hand (`workflow_dispatch`, no tag). Try its `install_hi.py` with `test_release_file.py`.
+4. Review the 15 files as a stranger would. First `hi_restart.py`: only `-c` and `-s`, never `-u`, and it refuses in a print. Then the notice in `hi_lis2dw.py`, and that the README claims nothing that is "no" in the table.
+5. A mistake? Fix it here in `klipper-hi`, as a pull request into `fully-working`, and export again. Never only in the release repo.
+
+The owner's HelixScreen build is not part of the release.
