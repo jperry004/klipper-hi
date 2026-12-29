@@ -3,11 +3,13 @@
 # Run from the repo root: python3 -m unittest discover tests
 import io
 import os
+import struct
 import subprocess
 import sys
 import tarfile
 import time
 import unittest
+from unittest import mock
 
 from test_switch_hi_copy import GOOD_RESTART, REPO, STOCK_INIT, HiCopy
 
@@ -17,6 +19,7 @@ import configfile  # noqa: E402
 import hi_switch  # noqa: E402
 import make_installer  # noqa: E402
 import make_update  # noqa: E402
+import screen_on  # noqa: E402
 
 # Stock's saved settings on a Hi (shape of hi_data/config/printer.cfg, with
 # a nozzle PID like one of the owner's printers has)
@@ -186,6 +189,7 @@ class SwitchTest(unittest.TestCase):
         time.sleep(1.)
         self.assertEqual(self.hi.on_screen(), ['Monitor', 'display-server'])
         self.assertFalse(self.link('S99klipper_hi_screen'))
+        self.assertEqual(self.display_switched_on(), 1)
         code, out = self.hi.run('switch', 'verify')
         self.assertEqual(code, 0, out)
         code, out = self.hi.run('undo')
@@ -206,6 +210,26 @@ class SwitchTest(unittest.TestCase):
         self.assertIn("HelixScreen did not stay on", out)
         time.sleep(1.)
         self.assertEqual(self.hi.on_screen(), ['Monitor', 'display-server'])
+        self.assertGreaterEqual(self.display_switched_on(), 1)
+
+    def display_switched_on(self):
+        # screen_on.py ran. The copy has no display, so it says so
+        log = self.hi.root / 'mnt/UDISK/printer_data/logs/helix_boot.log'
+        return log.read_text().count('/dev/fb0: ')
+
+    def test_display_on(self):
+        # HelixScreen's sleep switches both off (Hi 6, 2026-12-29)
+        calls = []
+        real = screen_on.fcntl.ioctl
+        screen_on.fcntl.ioctl = lambda f, *args: calls.append(args)
+        self.addCleanup(setattr, screen_on.fcntl, 'ioctl', real)
+        for name in ('fb0', 'disp'):
+            (self.hi.root / 'dev' / name).write_text('')
+        with mock.patch.dict(os.environ, HI_ROOT=str(self.hi.root)):
+            screen_on.main()
+        self.assertEqual(calls, [
+            (0x4611, 0), (0x104, struct.pack('@4L', 0, 0, 0, 0)),
+            (0x102, struct.pack('@4L', 0, 204, 0, 0))])
 
     def test_touchscreen_left_alone(self):
         for case in ('--no-screen', 'HelixScreen is there already'):

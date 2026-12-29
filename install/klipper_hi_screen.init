@@ -28,6 +28,10 @@ stop() {
     kill "$(cat "$PID" 2>/dev/null)" 2>/dev/null
     rm -f "$PID"
     killall helix-screen 2>/dev/null
+    sleep 1
+    "$R/usr/share/klippy-env/bin/python" \
+        "$R/mnt/UDISK/klipper-hi/tools/screen_on.py" \
+        >> "$R/mnt/UDISK/printer_data/logs/helix_boot.log" 2>&1
     pidof Monitor >/dev/null && return 0
     C=$(cat "$R/tmp/klipper_hi_monitor" 2>/dev/null)
     ${C:-$R/usr/bin/Monitor} >/dev/null 2>&1 </dev/null &

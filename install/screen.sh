@@ -82,6 +82,8 @@ while true; do
     if [ $fails -ge 3 ]; then
         say "3 times within 5 minutes: back to Creality's screen"
         rm -f "$PID"
+        "$R/usr/share/klippy-env/bin/python" "$D/../tools/screen_on.py" \
+            >> "$LOGS/helix_boot.log" 2>&1
         C=$(cat "$MONITOR" 2>/dev/null)
         ${C:-$R/usr/bin/Monitor} >/dev/null 2>&1 </dev/null &
         exit 0
