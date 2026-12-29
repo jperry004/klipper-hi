@@ -35,7 +35,7 @@ under Options if you want a first Cancel to only pause.
 ## Load and unload
 
 - `LOAD_MATERIAL`: push the filament in until the gears grip it, then run it.
-  It heats to 220 C and pushes filament through at the chute.
+  It heats to 250 C and pushes filament through at the chute.
 - `QUIT_MATERIAL`: heats and pulls the filament out in one piece. There is no
   filament cutter here.
 
@@ -49,7 +49,7 @@ Neither goes up to the top to home. Without a known position the head goes up
 that height to get to the chute. Take a tall part off the plate first.
 
 Both refuse during a print. Pause first. In a pause they heat to the print's
-own temperature if that is higher than 220 C.
+own temperature if that is higher than 250 C.
 
 When the filament runs out, the print pauses. Push new filament in, run
 `LOAD_MATERIAL`, then `RESUME`. No print starts or resumes without filament in

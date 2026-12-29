@@ -261,9 +261,9 @@ class ExtrasTest(unittest.TestCase):
             self.assertEqual(p.machine.heaters_on(), [])
             self.filament(p, True)
             time.sleep(2.)
-            # It runs out in a print that is hotter than 220 C
+            # It runs out in a print that is hotter than 250 C
             self.printing(p)
-            p.gcode("M104 S230")
+            p.gcode("M104 S260")
             time.sleep(1.)
             self.filament(p, False)
             p.wait('paused')
@@ -288,13 +288,13 @@ class ExtrasTest(unittest.TestCase):
             p.gcode("LOAD_MATERIAL")
             done.set()
             thread.join(10.)
-            self.assertGreater(peak[0], 228.)
+            self.assertGreater(peak[0], 258.)
             self.assertAlmostEqual(p.machine.pos['e'], before + 66., delta=.1)
             self.assertEqual(p.query('extruder')['target'], 140.)
             p.gcode("RESUME")
             time.sleep(2.)
             self.assertEqual(p.query('print_stats')['state'], 'printing')
-            self.assertEqual(p.query('extruder')['target'], 230.)
+            self.assertEqual(p.query('extruder')['target'], 260.)
             self.clean(p)
 
     def test_grab_load_and_unload(self):
