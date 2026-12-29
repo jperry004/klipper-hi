@@ -27,7 +27,7 @@ A Hi without a CFS must behave exactly as today.
 
 ## 3. Start here
 
-Branch off `cfs`. It sits on `unload-in-place` (PR 24), which has the current Load, Unload and touchscreen work. If PR 24 is merged by then, rebase `cfs` on `main` first.
+Branch off `cfs`. It has everything that is in `main` (2026-12-29).
 
 Read: `AGENTS.md`, this file, `HARDWARE.md`, `INTERFACES.md`, `hi_data/config/box.cfg` (stock's CFS settings and macros), `hi_data/log_excerpts/cfs_change.txt` (a real change, every frame), `klipper/klippy/extras/hi_motor.py`, `config/macros.cfg`. Set-up and test commands: `docs/HANDOVER.md` section 2.
 
