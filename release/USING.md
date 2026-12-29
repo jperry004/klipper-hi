@@ -15,8 +15,8 @@ these. `START_PRINT` homes,
 cleans the nozzle and probes the bed by itself when the slicer's code has not
 done it. Files already sliced for the stock Hi mostly work too.
 
-`T0` to `T3` do nothing: there is one nozzle and no CFS. Timelapse commands
-are skipped.
+Without a CFS box, `T0` to `T3` do nothing. With one, see CFS below.
+Timelapse commands are skipped.
 
 Z never goes above the top switches, so parts can be about 290 mm tall at
 most. Set that in the slicer.
@@ -55,6 +55,42 @@ When the filament runs out, the print pauses. Push new filament in, run
 `LOAD_MATERIAL`, then `RESUME`. No print starts or resumes without filament in
 the head. If the sensor is broken, `SET_FILAMENT_SENSOR SENSOR=filament_sensor
 ENABLE=0` turns it off until the next restart.
+
+## CFS (the multi-colour box)
+
+**Works on a simulated printer, not yet on a real one.** One box.
+
+The installer turns it on when stock's log shows a box, and takes your
+printer's cutter position from stock's settings. Otherwise take the `#` off
+the last line of `printer.cfg`, `[include cfs.cfg]`, and set `cut_x` in
+`cfs.cfg`.
+
+- `T0` to `T3` load slot A to D. A slot that is in the head already is left
+  as it is, so a file may say it twice. In a print the head cuts the
+  filament, the box takes it back, loads the next slot, pushes the old colour
+  out at the chute, and the print goes on where it was.
+- Flush length: by default 144 mm to another colour and 101 mm to the same
+  one, as stock. To use the slicer's own amount, put this line in
+  OrcaSlicer's Printer settings, Multimaterial, Change filament G-code. The
+  next `T` then flushes that much, in mm:
+
+      SET_GCODE_VARIABLE MACRO=_HI_CFS_NEXT VARIABLE=flush VALUE={flush_length}
+
+- A print may start with an empty head: its first `T` loads. A file that
+  starts printing without choosing a slot pauses.
+- When a spool runs empty, the print uses up the filament in the tube, then
+  goes on from another slot with the same material and colour. With none, it
+  pauses. `HI_CFS_REFILL ENABLE=0` turns that off. A slot's material and colour
+  come from its tag, or from the touchscreen, or from
+  `HI_CFS_SLOT SLOT=A MATERIAL=PETG COLOR=0FF0000`.
+- Anything that goes wrong in a change pauses the print, never cancels it.
+  The message says where the filament is. `RESUME` tries the same change again.
+  A pause pressed during a change waits for the change to finish.
+- By hand: `HI_CFS_LOAD SLOT=A`, `HI_CFS_UNLOAD`, `HI_CFS_STATUS`,
+  `HI_CFS_CONNECT` (after the box was plugged in). `QUIT_MATERIAL` gives
+  filament from the box back to the box. `LOAD_MATERIAL` is for the spool
+  holder.
+- The touchscreen's CFS page works with it.
 
 ## First-layer height
 

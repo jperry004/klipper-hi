@@ -83,8 +83,11 @@ TESTED_BOARDS = {
 }
 UNTESTED_FLAG = '--untested-boards'
 NO_SCREEN_FLAG = '--no-screen'
-NO_CFS = ("NOTE: the CFS (the multi-colour box) is not supported. Print in"
-          " one colour, from the spool holder.")
+NO_CFS = ("No CFS box (the multi-colour box) in stock's log: printing in one"
+          " colour, from the spool holder. To use a box later, take the #"
+          " off the last [include cfs.cfg] line in printer.cfg.")
+CFS_ON = ("CFS box seen in stock's log: cfs.cfg is on. CFS support works on"
+          " the fake Hi, not yet on a printer.")
 MOTORS_NOTE = ("NOTE: a board restart does not restart the X/Y motor drives."
                " Only a power cycle does.")
 
@@ -487,6 +490,100 @@ def take_printer_values(stock_cfg, our_cfg):
     return taken
 
 
+# ---- The CFS box
+
+CFS_INCLUDE = '[include cfs.cfg]'
+# Lines that only a box that answers puts in stock's log (Hi log,
+# cfs_change.txt)
+BOX_LOG_LINES = (b'measuring_wheel = ', b'buffer_state: ')
+
+
+def stock_has_box():
+    try:
+        with open(STOCK_LOG, 'rb') as f:
+            for line in f:
+                if any(mark in line for mark in BOX_LOG_LINES):
+                    return True
+    except OSError:
+        pass
+    return False
+
+
+def stock_cut_x():
+    """Stock's measured cutter position, from the [box] section of its
+    SAVE_CONFIG block (Hi file), or None."""
+    try:
+        with open(STOCK_CONFIG) as f:
+            stock = f.read().partition(SAVE_HEADER)
+    except OSError:
+        return None
+    for name, lines in _saved_sections(stock[2]):
+        if name == 'box':
+            try:
+                value = float(_options(lines).get('cut_pos_x', ''))
+            except ValueError:
+                return None
+            # box.cfg check_cut_pos_x_max 280
+            return value if 0 < value <= 280 else None
+    return None
+
+
+def cut_x_of(cfs_cfg):
+    """The cutter position set in a cfs.cfg, or None."""
+    try:
+        with open(cfs_cfg) as f:
+            m = re.search(r'^variable_cut_x: ([\d.]+)$', f.read(), re.M)
+    except OSError:
+        return None
+    value = float(m.group(1)) if m else 0.
+    return value if 0 < value <= 280 else None
+
+
+def setup_cfs(config_dir, was_on=False, old_cut=None):
+    """Turn cfs.cfg on when stock's log shows a box, or it was on before
+    an update, and give it stock's cutter position (or the one it had
+    before an update). Returns what it did."""
+    our_cfg = config_dir + '/printer.cfg'
+    cfs_cfg = config_dir + '/cfs.cfg'
+    if not os.path.exists(cfs_cfg) or not (was_on or stock_has_box()):
+        return []
+    done = []
+    with open(our_cfg) as f:
+        regular, header, block = f.read().partition(SAVE_HEADER)
+    lines = regular.split('\n')
+    if CFS_INCLUDE not in [l.strip() for l in lines]:
+        if '#' + CFS_INCLUDE in [l.strip() for l in lines]:
+            lines = [CFS_INCLUDE if l.strip() == '#' + CFS_INCLUDE else l
+                     for l in lines]
+        else:
+            lines = '\n'.join(lines).rstrip('\n').split('\n') + [
+                CFS_INCLUDE, '']
+        with open(our_cfg + '.new', 'w') as f:
+            f.write('\n'.join(lines) + header + block)
+        os.replace(our_cfg + '.new', our_cfg)
+        done.append(CFS_ON)
+    cut = stock_cut_x()
+    taken = cut is not None
+    if cut is None:
+        cut = old_cut
+    with open(cfs_cfg) as f:
+        text = f.read()
+    if cut is not None and re.search(r'^variable_cut_x: 0$', text, re.M):
+        text = re.sub(r'^variable_cut_x: 0$', 'variable_cut_x: %.2f' % (cut,),
+                      text, flags=re.M)
+        with open(cfs_cfg + '.new', 'w') as f:
+            f.write(text)
+        os.replace(cfs_cfg + '.new', cfs_cfg)
+        done.append("Taken from stock's settings: [box] cut_pos_x = %.2f"
+                    % (cut,) if taken else "Kept this printer's cut_x %.2f"
+                    % (cut,))
+    elif cut is None and re.search(r'^variable_cut_x: 0$', text, re.M):
+        done.append("No cutter position in stock's settings: the CFS can"
+                    " load into an empty head, but won't cut. Set cut_x in"
+                    " cfs.cfg.")
+    return done
+
+
 def use_saved_values(our_cfg):
     """Klipper ignores a saved value while the file itself has that option
     too. So comment those out, as its own SAVE_CONFIG does."""
@@ -753,7 +850,6 @@ def install(untested_ok=False, screen=True):
     if os.path.isdir(CONFIG) and not os.path.islink(CONFIG):
         raise Fail("The folder %s is in the way. Move it away first. Nothing"
                    " was changed." % (CONFIG,))
-    say(NO_CFS)
     check_boards(untested_ok)
     for need in (PYTHON, STOCK_INIT, package + '/klipper/klippy/klippy.py'):
         if not os.path.exists(need):
@@ -782,6 +878,8 @@ def install(untested_ok=False, screen=True):
                                         tmp + '/config/printer.cfg'):
             say("Taken from stock's settings: " + line)
         use_saved_values(tmp + '/config/printer.cfg')
+        for line in setup_cfs(tmp + '/config') or [NO_CFS]:
+            say(line)
     if screen and os.path.isdir(package + '/screen'):
         if helix_running() or glob.glob(hi('/etc/init.d/*helix*')):
             say("HelixScreen is on this printer already. It stays as it is.")

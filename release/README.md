@@ -6,8 +6,8 @@ Mainline Klipper for the Creality Hi 3D printer. On the printer it is called
 > **Beta. Use at your own risk.** A mistake can drive the nozzle into the bed
 > or lock up the printer until you turn it off and on. No support is promised.
 >
-> **The CFS (the multi-colour box) is not supported.** It prints in one
-> colour, from the spool holder.
+> **The CFS (the multi-colour box) works on a simulated printer, not yet on
+> a real one.** Without a box it prints in one colour, from the spool holder.
 
 Not affiliated with Creality or the Klipper project.
 
@@ -49,7 +49,10 @@ and bed power.
 
 ## What is missing or untested
 
-- **CFS:** not supported.
+- **CFS:** one box. Picking a slot, refill when a spool runs empty, and
+  multi-colour files work on a simulated printer only, not yet on a real one
+  ([USING.md](USING.md)). Not there: more than one box, the box's own
+  firmware update, drying, writing tags.
 - **Creality's own screen and app:** not supported. The screen shows old values,
   and both send stock commands that klipper-hi doesn't have.
 - **Timelapse, and going on after a power cut:** not supported.

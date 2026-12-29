@@ -45,7 +45,7 @@ On the shared line (`hi_rs485`), through `hi_cfs_proto`, which builds only the r
 
 - `printer.hi_cfs`: `connected`, `version`, `temperature`, `humidity`, `slots` (`present`, `material`, `color`, `label`, `remain`), `loaded`, `in_head`, `hub`, `place` (`head`, `hub`, `box`, `unknown`), `changing`, `refill`, `pending`, `last_error`.
 - `printer.box`: stock's shape for HelixScreen and other tools: `state`, `enable`, `filament`, `auto_refill`, `filament_useup`, `cut_state`, `map`, `same_material`, `T1` to `T4`. `sn` and `uuid` stay empty.
-- Macros `_HI_CFS_CUT` (refuses without a homed X and Y, a hot nozzle, a known `cut_x` and a released switch), `_HI_CFS_CHUTE` and `_HI_CFS_PAUSE`.
+- Macros `_HI_CFS_CUT` (refuses without a homed X and Y, a hot nozzle, a known `cut_x` and a released switch), `_HI_CFS_CHUTE`, `_HI_CFS_PAUSE`, and HelixScreen's stock commands (`BOX_EXTRUDE_MATERIAL TNN=`, `BOX_CUT_MATERIAL`, `BOX_RETRUDE_MATERIAL`, `BOX_MATERIAL_FLUSH`, `BOX_MODIFY_TN_DATA`, `BOX_MODIFY_TN`, ...) as thin macros.
 - `macros.cfg` without a box: `_HI_CFS_HOOK` does nothing and `T0` to `T3` stay harmless.
 
 ## Driver reset: `[hi_driver_reset]`

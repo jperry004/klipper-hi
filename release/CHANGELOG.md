@@ -21,5 +21,6 @@ First public beta.
 - Options in `options.cfg`: cancel that first pauses, ramming (both off)
 - The installer stops on board firmware it was not tested with
 - HelixScreen on the touchscreen, with pages that fit the Hi
-- Not supported: CFS, Creality's screen and app, timelapse, going on after a
+- CFS (one box): on a simulated printer only, not yet on a real one
+- Not supported: Creality's screen and app, timelapse, going on after a
   power cut
