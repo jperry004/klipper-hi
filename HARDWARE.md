@@ -42,6 +42,16 @@ Read from one Hi's config and `klippy.log` unless marked **K2**. Anything marked
 - **K2:** live current and temperature reads use function 08.
 - **K2:** parameter 0x5e (speed loop FAL) can knock the motors off the bus until a power cycle.
 
+## CFS box (Creality's 4-spool box)
+From one Hi's stock log with a box, firmware 1.2.2 (`hi_data/log_excerpts/cfs_change.txt`), and `hi_data/config/box.cfg`. The frames are in `docs/CFS_WORK_PACKAGE.md` section 5.
+- On the motors' RS-485 line, `/dev/ttyS5`, at address `01`. Same frame and checksum as the motors. A reply to an unload can take 10.7 s, and nothing else may talk meanwhile.
+- The box forgets its address when its power goes off. Finding it again (`0b`, `a0` to `a3`) is not in our log: it follows gitstonelabs/creality-cfs-klipper, which read the Hi's own `auto_addr_wrapper.py`.
+- The head's filament sensor is `!nozzle_mcu:PB15`, the cutter's switch `!nozzle_mcu:PB1`.
+- Cutter: approach X 240 Y 130, push to `cut_pos_x` (stock measured and saved 279.60 on one Hi, at most 280) at 15000 mm/min. Chute X -18.5 Y 130, wiper X 0 to -5, way round over Y 261.
+- Unload: 15 mm back at 6 mm/s before the box pulls. Flush at 6 mm/s at 250 C, `(flush volume + 183) / 2.4` mm: 144.17 mm to another colour, 101.25 mm for a first load.
+- **K2:** the extruder moves after the head's sensor sees filament (5 mm at 1 mm/s, then 9 mm at 3 mm/s). The Hi log only shows the gaps, 4.2 and 4.5 s.
+- Not known yet: how far past the switch the cutter must go, the buffer codes `01` and `02`, what the box reports when a spool runs empty, other box firmware.
+
 ## X/Y home switches
 X and Y home with switches, not by motor stall.
 - X: switch on nozzle_mcu PB0. The nozzle board passes it on through PA15 (`io_remap`) to the main board's !PC7. Homes to -19 at 30 mm/s, no retract.

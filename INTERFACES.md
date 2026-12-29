@@ -29,6 +29,25 @@ Object name `hi_motor`. `axis` is `'x'` or `'y'`. Every method raises `printer.c
 - `line.when_free(callback)`: runs `callback(eventtime)` once the line is free. `hi_motor` uses it for a check it skipped because the line was busy, so after a long box reply both motors are asked at once.
 - No X or Y move while the box holds the line (a box reply can take 11 s): the box driver waits for the moves first.
 
+## CFS box: `[hi_cfs]` (config/cfs.cfg)
+On the shared line (`hi_rs485`), through `hi_cfs_proto`, which builds only the requests in `docs/CFS_WORK_PACKAGE.md` section 5 and never functions `06`, `07`, `25`, `56`, `f0` or address `eb`.
+
+| Command | Does |
+|---|---|
+| `T0` to `T3` | Slot A to D, through `_HI_CFS_HOOK EVENT=tool`. In a print nothing raises: a failed change pauses, `RESUME` tries it again |
+| `HI_CFS_LOAD SLOT=A [TEMP=] [FLUSH=0]` | Load one slot by hand (a change if another slot is in the head) |
+| `HI_CFS_UNLOAD [TEMP=]`, `HI_CFS_CUT_UNLOAD` | Cut and give the filament back to the box; the second without the cut |
+| `HI_CFS_FLUSH LENGTH=` | Flush at the chute, with a wipe after each part and a clog check |
+| `HI_CFS_STATUS`, `HI_CFS_CONNECT`, `HI_CFS_REFRESH` | Show the box; look for it again; read slots and tags again |
+| `HI_CFS_REFILL ENABLE=`, `HI_CFS_ENABLE ENABLE=` | Refill on or off; the box on or off for prints |
+| `HI_CFS_SLOT SLOT= MATERIAL= COLOR=`, `HI_CFS_MAP TOOL= SLOT=` | A slot's material and colour (kept in `data_file`); a tool from another slot |
+| `HI_CFS_EVENT EVENT=start\|end\|resume\|tool\|runout` | From the macros (`_HI_CFS_HOOK`): before and after a file, at RESUME, at T, at a runout |
+
+- `printer.hi_cfs`: `connected`, `version`, `temperature`, `humidity`, `slots` (`present`, `material`, `color`, `label`, `remain`), `loaded`, `in_head`, `hub`, `place` (`head`, `hub`, `box`, `unknown`), `changing`, `refill`, `pending`, `last_error`.
+- `printer.box`: stock's shape for HelixScreen and other tools: `state`, `enable`, `filament`, `auto_refill`, `filament_useup`, `cut_state`, `map`, `same_material`, `T1` to `T4`. `sn` and `uuid` stay empty.
+- Macros `_HI_CFS_CUT` (refuses without a homed X and Y, a hot nozzle, a known `cut_x` and a released switch), `_HI_CFS_CHUTE` and `_HI_CFS_PAUSE`.
+- `macros.cfg` without a box: `_HI_CFS_HOOK` does nothing and `T0` to `T3` stay harmless.
+
 ## Driver reset: `[hi_driver_reset]`
 - While a file prints, a reset of the extruder's TMC2208 and nothing else (GSTAT `reset`, no `drv_err`, no `uv_cp`, no error in `DRV_STATUS`) writes its registers again, starts its checks again and runs `_HI_DRIVER_RESET_PAUSE`. A real error, a second reset within 10 minutes, or a reset while not printing stops the printer as before. Z drivers are left alone: they stop as before.
 - `HI_DRIVER_RESET_TEST`: the next check acts as a reset, to test the pause.
