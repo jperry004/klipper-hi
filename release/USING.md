@@ -40,8 +40,13 @@ under Options if you want a first Cancel to only pause.
   filament cutter here.
 
 When you push filament in on a cold nozzle, the gears turn 4 mm so they hold
-it. This is always on. With a warm nozzle they don't: hold the filament until
-`LOAD_MATERIAL` pulls it in.
+it. This is always on. `LOAD_MATERIAL` starts with the same 4 mm, before it
+heats, for filament that is new in the head. So with a warm nozzle, hold the
+filament and run `LOAD_MATERIAL`.
+
+Neither goes up to the top to home. Without a known position the head goes up
+10 mm: `QUIT_MATERIAL` unloads right there, `LOAD_MATERIAL` homes X and Y at
+that height to get to the chute. Take a tall part off the plate first.
 
 Both refuse during a print. Pause first. In a pause they heat to the print's
 own temperature if that is higher than 220 C.

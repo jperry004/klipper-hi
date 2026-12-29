@@ -319,8 +319,8 @@ class ExtrasTest(unittest.TestCase):
             time.sleep(1.)
             self.assertAlmostEqual(e() - start, 4., delta=.05)
             self.assertEqual(p.query('extruder')['target'], 0.)
-            # Load heats and pushes 66 mm through. The gears must not turn
-            # before the nozzle is hot: they would strip loaded filament
+            # Load turns the gears 4 mm more on the cold nozzle, because the
+            # filament is new, then heats and pushes 66 mm through
             cold = []
 
             def watch():
@@ -331,11 +331,16 @@ class ExtrasTest(unittest.TestCase):
             thread.start()
             p.gcode("LOAD_MATERIAL")
             thread.join(10.)
-            self.assertAlmostEqual(max(cold) - start, 4., delta=.05)
-            self.assertAlmostEqual(e() - start, 70., delta=.1)
+            self.assertAlmostEqual(max(cold) - start, 8., delta=.05)
+            self.assertAlmostEqual(e() - start, 74., delta=.1)
             self.assertAlmostEqual(p.query('gcode_move')['position'][0], 0.,
                                    delta=.1)
             self.assertEqual(p.query('extruder')['target'], 0.)
+            # Loaded now: another Load does not turn the cold gears, which
+            # would strip the filament
+            def fresh():
+                return p.query('gcode_macro _HI_FILAMENT_INSERTED')['new']
+            self.assertEqual(fresh(), 0)
             # The filament leaves the sensor on the way out
             top = e()
 
@@ -350,11 +355,48 @@ class ExtrasTest(unittest.TestCase):
             p.gcode("QUIT_MATERIAL")
             thread.join(10.)
             self.assertAlmostEqual(e() - top, -90., delta=.1)
+            self.assertEqual(fresh(), 1)
             time.sleep(2.)
             self.assertEqual(sensor(), {'filament_detected': False,
                                         'enabled': True})
             self.assertFalse(p.query('pause_resume')['is_paused'])
             self.assertEqual(p.query('extruder')['target'], 0.)
+            self.clean(p)
+
+    def test_load_and_unload_stay_away_from_the_top(self):
+        with self.printer() as p:
+            def moved(before):
+                return [p.machine.pos[a] - before[a]
+                        for a in ('x', 'y', 'z', 'z1', 'e')]
+
+            def near(found, wanted):
+                for a, b in zip(found, wanted):
+                    self.assertAlmostEqual(a, b, delta=.1)
+            # Unload right after a start: up 10 mm where the head is
+            before = dict(p.machine.pos)
+            p.gcode("QUIT_MATERIAL")
+            near(moved(before), (0., 0., 10., 10., -90.))
+            self.assertEqual(p.query('toolhead')['homed_axes'], '')
+            # Load: up 10 mm, then only X and Y home, for the chute. The
+            # filament is new in the head, so 4 mm of cold grab come first.
+            before = dict(p.machine.pos)
+            p.gcode("LOAD_MATERIAL")
+            near(moved(before)[2:], (10., 10., 70.))
+            self.assertEqual(p.query('toolhead')['homed_axes'], 'xy')
+            # G28 X Y still goes up first
+            p.gcode("G28 X Y")
+            p.gcode("M84")
+            # At the top, and Klipper doesn't know: the switches stop the lift
+            p.gcode("SET_KINEMATIC_POSITION Z=0 CLEAR_HOMED=XYZ")
+            before = dict(p.machine.pos)
+            p.gcode("_HI_LIFT_UNHOMED")
+            for up in moved(before)[2:4]:
+                self.assertLess(up, 4.1)
+            p.gcode("_HI_HOME_XY_HERE")
+            p.gcode("SET_KINEMATIC_POSITION Z=0 SET_HOMED=Z CLEAR_HOMED=Z")
+            p.gcode("_HI_CHUTE")
+            p.gcode("G28")
+            self.assertEqual(p.query('toolhead')['homed_axes'], 'xyz')
             self.clean(p)
 
     def test_measures_input_shaping(self):
