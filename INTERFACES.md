@@ -22,6 +22,13 @@ Object name `hi_motor`. `axis` is `'x'` or `'y'`. Every method raises `printer.c
 - It watches the stall pins for faults: `x_stall_pin` and `y_stall_pin`, default `PA8` and `PA6`. Nothing else may use those pins.
 - `get_status()` returns `{'awake': bool, 'fault_pause': bool, 'lost': ['x'], 'x': <status>, 'y': <status>}`.
 
+## Shared RS-485 line: `hi_rs485`
+`/dev/ttyS5` carries the X/Y motors and the CFS box. `[hi_motor]` opens the line (its `serial` and `baud` options) and adds it as printer object `hi_rs485`. Nothing else may open the port.
+- `with line:` holds the one lock for several requests in a row. `line.test()` is true while someone holds it.
+- `line.send(frame)`: a frame without reply. `line.query(frame, find, timeout, attempts=1)`: sends and waits with `reactor.pause` until `find(buf)` returns `(reply, rest)` with a reply, else `None`. A line error raises `printer.command_error`.
+- `line.when_free(callback)`: runs `callback(eventtime)` once the line is free. `hi_motor` uses it for a check it skipped because the line was busy, so after a long box reply both motors are asked at once.
+- No X or Y move while the box holds the line (a box reply can take 11 s): the box driver waits for the moves first.
+
 ## Driver reset: `[hi_driver_reset]`
 - While a file prints, a reset of the extruder's TMC2208 and nothing else (GSTAT `reset`, no `drv_err`, no `uv_cp`, no error in `DRV_STATUS`) writes its registers again, starts its checks again and runs `_HI_DRIVER_RESET_PAUSE`. A real error, a second reset within 10 minutes, or a reset while not printing stops the printer as before. Z drivers are left alone: they stop as before.
 - `HI_DRIVER_RESET_TEST`: the next check acts as a reset, to test the pause.

@@ -12,20 +12,20 @@
 #
 # This file may be distributed under the terms of the GNU GPLv3 license.
 import logging
-import termios
 
 import mcu
-import serial
+# Not used here any more: hi_rs485 opens the port. Kept so the name
+# hi_motor.serial still works for the tests that pretend a line.
+import serial  # noqa: F401
 
 from . import hi_motor_proto as proto
+from . import hi_rs485
 
 # What to send in when a motor refuses its settings
 REPORT = ("If it happens again, please report this message and"
           " klippy_hi.log in an issue.")
 ADDRS = {'x': 0x81, 'y': 0x82}          # Hi config
 STALL_PINS = {'x': 'PA8', 'y': 'PA6'}   # Hi config
-# termios.error is not an OSError
-LINE_ERRORS = (OSError, ValueError, termios.error)
 
 # Timings below: K2 code. Not yet checked on a Hi.
 REPLY_TIMEOUT = 0.2
@@ -57,8 +57,12 @@ class HiMotor:
         # Klipper's file check mode: there are no motors to talk to
         self.file_check = (self.printer.get_start_args().get('debugoutput')
                            is not None)
-        self.serial = None
-        self.bus_lock = self.reactor.mutex()
+        # The line is shared with the CFS box (hi_rs485). Its lock is ours
+        self.line = hi_rs485.Line(self.printer, self.port, self.baud)
+        self.printer.add_object('hi_rs485', self.line)
+        self.bus_lock = self.line
+        # Axes whose check was skipped because the line was busy
+        self.skipped = set()
         self.awake = False
         # Motors that are, or may be, in homing mode
         self.armed = set()
@@ -79,7 +83,6 @@ class HiMotor:
         self.printer.load_object(config, 'idle_timeout')
         self.printer.load_object(config, 'stepper_enable')
         self.printer.register_event_handler('klippy:ready', self._ready)
-        self.printer.register_event_handler('klippy:disconnect', self._close)
         self.printer.register_event_handler('stepper_enable:motor_off',
                                             self._motor_off)
         self.printer.register_event_handler('homing:home_rails_end',
@@ -151,54 +154,25 @@ class HiMotor:
         for oid, level in zip(self.pin_oids, levels):
             self.set_pin.send([oid, level])
 
-    # RS-485 line
-    def _close(self):
-        if self.serial is not None:
-            self.serial.close()
-            self.serial = None
-
+    # RS-485 line, through hi_rs485
     def _pause(self, delay):
         self.reactor.pause(self.reactor.monotonic() + delay)
 
-    def _write(self, addr, request):
-        frame = proto.build_request(addr, request)
-        try:
-            if self.serial is None:
-                self.serial = serial.Serial(self.port, self.baud, timeout=0,
-                                            exclusive=True)
-            self.serial.reset_input_buffer()
-            self.serial.write(frame)
-        except LINE_ERRORS as e:
-            raise self.printer.command_error(
-                "Motor line %s failed: %s" % (self.port, e))
-
     def _send(self, addr, request):
         """Send a request that has no reply."""
-        with self.bus_lock:
-            self._write(addr, request)
-            # Let it finish before the next one
-            self._pause(.050)
+        self.line.send(proto.build_request(addr, request))
 
     def _query(self, axis, request):
         """Send a request and return its (status, payload)."""
         addr = ADDRS[axis]
-        with self.bus_lock:
-            for attempt in range(2):
-                self._write(addr, request)
-                deadline = self.reactor.monotonic() + REPLY_TIMEOUT
-                buf = b''
-                while self.reactor.monotonic() < deadline:
-                    self._pause(.005)
-                    try:
-                        buf += self.serial.read(256)
-                    except LINE_ERRORS as e:
-                        raise self.printer.command_error(
-                            "Motor line %s failed: %s" % (self.port, e))
-                    reply, buf = proto.find_reply(buf, addr, request[0])
-                    if reply is not None:
-                        return reply
-        raise self.printer.command_error(
-            "Motor %s does not answer" % (axis.upper(),))
+        reply = self.line.query(
+            proto.build_request(addr, request),
+            lambda buf: proto.find_reply(buf, addr, request[0]),
+            REPLY_TIMEOUT, attempts=2)
+        if reply is None:
+            raise self.printer.command_error(
+                "Motor %s does not answer" % (axis.upper(),))
+        return reply
 
     def _set_stall_mode(self, axis, mode):
         if mode == proto.STALL_HOMING:
@@ -403,9 +377,13 @@ class HiMotor:
         return self.reactor.monotonic() + self.poll_interval
 
     def _watch_motor(self, axis):
-        # A busy line may be an arm request: never queue up behind it
-        if (not self.awake or self.armed or self.printer.is_shutdown()
-                or self.bus_lock.test()):
+        if not self.awake or self.armed or self.printer.is_shutdown():
+            return
+        # A busy line may be an arm request, or a box reply that can take
+        # 11 s: never queue up behind it, but look as soon as it is free
+        if self.bus_lock.test():
+            self.skipped.add(axis)
+            self.line.when_free(self._check_skipped)
             return
         try:
             status = self.read_status(axis)
@@ -451,6 +429,11 @@ class HiMotor:
         self.gcode.respond_raw("!! %s. Home again before moving" % (text,))
         with self.gcode.get_mutex():
             self.printer.lookup_object('stepper_enable').motor_off()
+
+    def _check_skipped(self, eventtime):
+        skipped, self.skipped = self.skipped, set()
+        for axis in sorted(skipped):
+            self._watch_motor(axis)
 
     # Pausing is only for the part of a print where the head just follows the
     # file. During homing, probing or a pause a fault still stops the printer,
