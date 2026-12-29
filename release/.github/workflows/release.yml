@@ -1,5 +1,5 @@
-# Builds install_hi.py and SHA256SUMS. On a tag v*, also makes a DRAFT
-# release with them. A person checks the draft and publishes it by hand.
+# Builds install_hi.py and SHA256SUMS. On a tag v* it also puts them in that
+# tag's release. No release yet: it makes a DRAFT, to publish by hand.
 name: release
 
 on:
@@ -57,12 +57,16 @@ jobs:
           path: |
             install_hi.py
             SHA256SUMS
-      - name: Draft release
+      - name: Put them in the release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" install_hi.py SHA256SUMS \
-            --draft --prerelease --verify-tag \
-            --title "klipper-hi $GITHUB_REF_NAME" \
-            --notes "See CHANGELOG.md and INSTALL.md. Check install_hi.py against SHA256SUMS before you use it."
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" install_hi.py SHA256SUMS --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" install_hi.py SHA256SUMS \
+              --draft --prerelease --verify-tag \
+              --title "klipper-hi $GITHUB_REF_NAME" \
+              --notes "See CHANGELOG.md and INSTALL.md. Check install_hi.py against SHA256SUMS before you use it."
+          fi
