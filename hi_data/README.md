@@ -12,6 +12,7 @@ Read-only reference copies from real Hi printers. They are not meant to be loade
 | `log_excerpts/mesh.txt` | 2026-12-24 |
 | `log_excerpts/key789_x_motor_fault.txt` | 2026-12-25 |
 | `log_excerpts/motors_after_power_on.txt` | 2026-11-28 |
+| `log_excerpts/cfs_change.txt` | 2026-12-24 |
 
 They come from more than one printer. Times are the printer's own clock, which can be wrong.
 

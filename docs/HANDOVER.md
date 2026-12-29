@@ -245,4 +245,4 @@ Done from far away, 28 December: Firmware Restart, idle and after an emergency s
 - The fake Hi proves logic, not that the printer works. Everything that went wrong on the first day had passed on the fake. When the printer does something new, teach it to the fake first, then fix it.
 
 ## 10. Not now
-CFS and multi-colour (K2-OpenKlipper has an open driver, `k2_cfs.py`), going on after a power cut, timelapse, a newer Klipper.
+CFS and multi-colour (planned in `docs/CFS_WORK_PACKAGE.md`), going on after a power cut, timelapse, a newer Klipper.

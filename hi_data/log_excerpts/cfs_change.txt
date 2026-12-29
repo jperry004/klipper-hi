@@ -1,0 +1,236 @@
+# The CFS on a real Hi: what stock Klipper sends and gets
+#
+# From one Hi's stock klippy.log, 2026-12-24. Cleaned: only frames to and from
+# the box (address 01) and the lines that explain them. Left out: serial
+# number, box id, filament tags, web requests, file names.
+#
+# First column: seconds since the first line of that part.
+# HOST > a request, whole frame. The time is when stock wanted to send it. While
+#        the box holds a reply, stock queues the next request, so it really
+#        goes out after that reply.
+# BOX  < the reply, whole frame, checksum verified.
+# log    stock's own words. The G-code moves are not in the log.
+
+# 1. Slot A to slot B at the start of a print, 91 s. Hi with one CFS, box firmware 1.2.2, PETG at 250 C
+
+   0.00  HOST > f7 01 04 ff 0e 01 a2
+   0.01  BOX  < f7 01 07 00 0e c8 2f 0a ac 90
+   0.02  log    measuring_wheel = -179242
+   1.08  log    filament_sensor true
+   1.11  log    Tn_action(arg=('T1B',), kwargs={})
+   1.37  log    SET_GCODE_VARIABLE variable:z_safe_pause literal:2
+   3.20  HOST > f7 01 03 ff 0a 5c
+   3.26  BOX  < f7 01 07 00 0a 25 20 00 02 03
+   4.34  log    filament_sensor true
+   4.97  log    [box] cut sensor detected
+   7.28  HOST > f7 01 03 ff 0a 5c
+   7.30  BOX  < f7 01 07 00 0a 25 20 00 02 03
+   8.39  log    [box] cut to return OK
+   8.40  log    [box] cut sensor detected
+  11.31  HOST > f7 01 03 ff 0a 5c
+  11.32  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  12.21  HOST > f7 01 05 ff 04 00 01 90
+  12.22  BOX  < f7 01 03 00 04 a1
+  12.25  HOST > f7 01 04 ff 08 00 db
+  12.26  BOX  < f7 01 04 00 08 0f dd
+  12.32  log    next material max extrusion speed: 6.67 mm/s
+  12.32  log    flush_velocity: next=6.67 base=360.00 nozzle=0.40(base=0.40) scale=1.000 feed=360.0(mm/min)
+  12.36  log    get next material temp: 250
+  12.40  log    get next material temp: 250
+  12.40  log    flush_temp: 250
+  12.41  log    filament_sensor true
+  12.41  HOST > f7 01 05 ff 11 01 00 e0
+  13.16  BOX  < f7 01 03 00 11 ca
+  15.41  log    Heater extruder approaching new target of 250.000
+  15.45  HOST > f7 01 03 ff 0a 5c
+  15.46  BOX  < f7 01 07 00 0a 25 20 00 00 0d
+  19.47  HOST > f7 01 03 ff 0a 5c
+  19.49  BOX  < f7 01 07 00 0a 25 20 00 00 0d
+  20.41  log    Heater extruder within range of 250.000
+  22.53  log    extrude = -15.0, velocity: [360.0], temp: 250, percent: None, tnn: None
+  23.52  HOST > f7 01 03 ff 0a 5c
+  23.54  BOX  < f7 01 07 00 0a 25 20 00 00 0d
+  25.38  HOST > f7 01 04 ff 08 01 dc
+  25.39  BOX  < f7 01 04 00 08 01 f7
+  25.40  HOST > f7 01 05 ff 11 01 01 e7
+  26.12  log    note_filament_present
+  27.55  HOST > f7 01 03 ff 0a 5c
+  36.06  BOX  < f7 01 03 00 11 ca
+  36.07  log    filament_sensor false
+  36.09  HOST > f7 01 04 ff 08 00 db
+  36.10  BOX  < f7 01 07 00 0a 25 20 01 00 18
+  37.11  BOX  < f7 01 04 00 08 0f dd
+  37.17  log    next material max extrusion speed: 6.67 mm/s
+  37.17  log    flush_velocity: next=6.67 base=360.00 nozzle=0.40(base=0.40) scale=1.000 feed=360.0(mm/min)
+  37.21  log    get next material temp: 250
+  37.25  log    get next material temp: 250
+  37.26  log    flush_temp: 250
+  37.28  HOST > f7 01 06 ff 10 02 00 00 7e
+  40.12  HOST > f7 01 03 ff 0a 5c
+  41.69  BOX  < f7 01 04 00 10 00 0f
+  41.72  HOST > f7 01 06 ff 10 02 04 00 2a
+  41.73  BOX  < f7 01 07 00 0a 25 20 00 00 0d
+  41.74  BOX  < f7 01 03 00 10 cd
+  41.75  HOST > f7 01 06 ff 10 02 05 00 3f
+  41.78  BOX  < f7 01 07 00 10 c8 2e 25 16 d9
+  43.79  HOST > f7 01 06 ff 10 02 05 00 3f
+  43.83  BOX  < f7 01 07 00 10 c8 2e 6c e3 fa
+  45.85  HOST > f7 01 06 ff 10 02 05 00 3f
+  45.88  BOX  < f7 01 07 00 10 c8 2e bb c5 d9
+  47.67  log    note_filament_present
+  47.67  log    extrude_process_stage7 tnn: T1B
+  47.68  HOST > f7 01 06 ff 10 02 06 00 00
+  47.82  BOX  < f7 01 03 00 10 cd
+  47.90  HOST > f7 01 06 ff 10 02 05 00 3f
+  47.90  BOX  < f7 01 07 00 10 c8 2f 05 eb e1
+  52.06  HOST > f7 01 06 ff 10 02 07 03 1c
+  52.17  BOX  < f7 01 03 00 10 cd
+  56.63  HOST > f7 01 03 ff 05 71
+  56.64  BOX  < f7 01 04 00 05 00 19
+  56.65  log    buffer_state: 0x0
+  56.65  log    middle
+  56.65  HOST > f7 01 05 ff 04 02 00 bd
+  56.66  BOX  < f7 01 03 00 04 a1
+  56.67  log    flush; last_tnn: T1A, current_tnn: T1B
+  56.68  log    flush_volume: 163, nozzle_volume: 183
+  56.68  log    flush_len: 144.166667
+  56.73  log    next material max extrusion speed: 6.67 mm/s
+  56.73  log    flush_velocity: next=6.67 base=360.00 nozzle=0.40(base=0.40) scale=1.000 feed=360.0(mm/min)
+  56.77  log    get next material temp: 250
+  56.82  log    get next material temp: 250
+  56.82  log    flush_temp: 250
+  56.86  log    get next material max temp: 270
+  56.90  log    get next material max temp: 270
+  56.90  log    flush_max_temp: 270
+  57.26  log    extrude = 144.16666666666669, velocity: [360.0], temp: 250, percent: [1], tnn: T1B
+  57.26  HOST > f7 01 04 ff 0e 01 a2
+  57.27  BOX  < f7 01 07 00 0e c8 2f 06 b8 00
+  57.28  log    measuring_wheel = -179226
+  57.28  log    length: [70, 74.16666666666669]
+  57.96  HOST > f7 01 03 ff 0a 5c
+  58.38  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  62.39  HOST > f7 01 03 ff 0a 5c
+  62.41  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  66.42  HOST > f7 01 03 ff 0a 5c
+  66.43  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  69.25  HOST > f7 01 04 ff 0e 01 a2
+  69.43  BOX  < f7 01 07 00 0e c8 2f 18 00 a0
+  69.45  log    measuring_wheel = -179296
+  69.46  log    last_measuring_wheel = -179226.875, current_measuring_wheel = -179296.0, diff = -69.125
+  70.50  HOST > f7 01 03 ff 0a 5c
+  70.52  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  74.55  HOST > f7 01 03 ff 0a 5c
+  74.57  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  78.58  HOST > f7 01 03 ff 0a 5c
+  78.60  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  82.61  HOST > f7 01 03 ff 0a 5c
+  82.62  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  86.63  HOST > f7 01 03 ff 0a 5c
+  86.64  BOX  < f7 01 07 00 0a 25 20 00 02 03
+  87.20  HOST > f7 01 04 ff 0e 01 a2
+  87.21  BOX  < f7 01 07 00 0e c8 2f 29 be 7f
+  87.22  log    measuring_wheel = -179366
+  87.22  log    last_measuring_wheel = -179296.0, current_measuring_wheel = -179366.96875, diff = -140.09375
+  90.66  HOST > f7 01 03 ff 0a 5c
+
+# 2. Load of slot A into an empty head
+
+   0.00  HOST > f7 01 03 ff 0a 5c
+   0.01  BOX  < f7 01 07 00 0a 25 1f 00 00 ab
+   0.29  HOST > f7 01 06 ff 10 01 00 00 c3
+   4.03  HOST > f7 01 03 ff 0a 5c
+   4.72  BOX  < f7 01 04 00 10 00 0f
+   4.75  HOST > f7 01 06 ff 10 01 04 00 97
+   4.75  BOX  < f7 01 07 00 0a 25 1f 00 00 ab
+   4.76  BOX  < f7 01 03 00 10 cd
+   4.78  HOST > f7 01 06 ff 10 01 05 00 82
+   4.80  BOX  < f7 01 07 00 10 c8 1d 7d e2 e3
+   6.81  HOST > f7 01 06 ff 10 01 05 00 82
+   6.82  BOX  < f7 01 07 00 10 c8 1d c4 c1 f8
+   8.84  HOST > f7 01 06 ff 10 01 05 00 82
+   8.87  BOX  < f7 01 07 00 10 c8 1e 12 4f 22
+  10.72  log    note_filament_present
+  10.72  log    extrude_process_stage7 tnn: T1A
+  10.73  HOST > f7 01 06 ff 10 01 06 00 bd
+  10.86  BOX  < f7 01 03 00 10 cd
+  10.89  HOST > f7 01 06 ff 10 01 05 00 82
+  10.90  BOX  < f7 01 07 00 10 c8 1e 5e d5 4a
+  15.11  HOST > f7 01 06 ff 10 01 07 03 a1
+  15.25  BOX  < f7 01 03 00 10 cd
+  19.70  HOST > f7 01 03 ff 05 71
+  19.71  BOX  < f7 01 04 00 05 00 19
+  19.72  log    buffer_state: 0x0
+  19.72  log    middle
+  19.73  HOST > f7 01 05 ff 04 01 00 82
+  19.73  BOX  < f7 01 03 00 04 a1
+  19.75  log    flush_volume: 60, nozzle_volume: 183
+  19.75  log    flush_len: 101.250000
+  19.80  log    next material max extrusion speed: 6.67 mm/s
+  19.80  log    flush_velocity: next=6.67 base=360.00 nozzle=0.40(base=0.40) scale=1.000 feed=360.0(mm/min)
+  19.84  log    get next material temp: 250
+  19.88  log    get next material temp: 250
+  19.88  log    flush_temp: 250
+  19.92  log    get next material max temp: 270
+  19.96  log    get next material max temp: 270
+  19.97  log    flush_max_temp: 270
+  20.32  log    extrude = 101.25, velocity: [360.0], temp: 250, percent: [1], tnn: T1A
+  20.33  HOST > f7 01 04 ff 0e 01 a2
+  20.33  BOX  < f7 01 07 00 0e c8 1e 5f b1 04
+  20.35  log    measuring_wheel = -162174
+  20.35  log    length: [70, 60]
+  21.02  HOST > f7 01 03 ff 0a 5c
+  21.03  BOX  < f7 01 07 00 0a 25 1f 00 02 a5
+  25.05  HOST > f7 01 03 ff 0a 5c
+  25.07  BOX  < f7 01 07 00 0a 25 1f 00 02 a5
+
+# 3. Frames around a print. Before the file starts:
+
+   0.97  HOST > f7 01 05 ff 0d 0f 00 6e
+   0.97  BOX  < f7 01 03 00 0d 9e
+   0.98  HOST > f7 01 04 ff 0f 01 b7
+   0.99  BOX  < f7 01 03 00 0f 90
+
+# After an unload by hand:
+
+   0.00  HOST > f7 01 03 ff 0a 5c
+   0.01  BOX  < f7 01 07 00 0a 26 1e 00 02 f4
+   0.83  HOST > f7 01 05 ff 04 00 01 90
+   0.84  BOX  < f7 01 03 00 04 a1
+   0.86  HOST > f7 01 04 ff 08 00 db
+   0.87  BOX  < f7 01 04 00 08 0f dd
+   1.00  HOST > f7 01 05 ff 11 01 00 e0
+   1.48  BOX  < f7 01 03 00 11 ca
+   2.38  HOST > f7 01 04 ff 0e 01 a2
+   2.52  BOX  < f7 01 07 00 0e c8 1e 5d 4c d3
+   4.04  HOST > f7 01 03 ff 0a 5c
+   4.05  BOX  < f7 01 07 00 0a 26 1e 00 00 fa
+   5.38  HOST > f7 01 04 ff 0e 01 a2
+   5.38  BOX  < f7 01 07 00 0e c8 1e 5d 4d d4
+   5.88  HOST > f7 01 04 ff 08 01 dc
+   5.88  BOX  < f7 01 04 00 08 01 f7
+   5.89  HOST > f7 01 05 ff 11 01 01 e7
+   8.07  HOST > f7 01 03 ff 0a 5c
+   8.38  HOST > f7 01 04 ff 0e 01 a2
+  16.99  BOX  < f7 01 03 00 11 ca
+  17.01  BOX  < f7 01 07 00 0a 26 1e 01 00 ef
+  17.03  BOX  < f7 01 07 00 0e c8 1d 01 fa 95
+  17.42  HOST > f7 01 05 ff 0d 0f 01 69
+  18.05  BOX  < f7 01 03 00 0d 9e
+  18.06  HOST > f7 01 04 ff 0f 00 b0
+  18.08  BOX  < f7 01 03 00 0f 90
+  21.03  HOST > f7 01 03 ff 0a 5c
+  21.04  BOX  < f7 01 07 00 0a 26 1e 00 00 fa
+
+# When the file ends or is cancelled:
+
+   0.01  HOST > f7 01 04 ff 0f 00 b0
+   0.02  BOX  < f7 01 03 00 0f 90
+
+# 4. Events: the box answers 0a with status 30 once, then normally again
+
+         BOX  < f7 01 07 30 0a 00 00 00 02 65
+         BOX  < f7 01 07 30 0a 00 02 00 00 bd
+         BOX  < f7 01 07 30 0a 00 00 00 01 6c
+         BOX  < f7 01 07 30 0a 00 01 00 00 00
+         BOX  < f7 01 07 30 0a 00 00 00 03 62
+         BOX  < f7 01 07 30 0a 00 03 00 00 d6
