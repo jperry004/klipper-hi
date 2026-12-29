@@ -9,8 +9,9 @@ start() {
     R=${HI_ROOT:-}
     # Stock Klipper keeps Creality's screen
     [ -L "$R/etc/rc.d/S55klipper" ] && return 0
-    kill -0 "$(cat "$R/tmp/klipper_hi_screen.pid" 2>/dev/null)" 2>/dev/null &&
-        return 0
+    # The Hi's shell says yes to kill -0 without a number
+    P=$(cat "$R/tmp/klipper_hi_screen.pid" 2>/dev/null)
+    [ -n "$P" ] && kill -0 "$P" 2>/dev/null && return 0
     (
         trap '' HUP
         # After a power-on the storage may not be mounted yet

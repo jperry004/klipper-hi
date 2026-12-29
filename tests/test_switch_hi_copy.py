@@ -294,6 +294,10 @@ class HiCopy:
             p = bin_dir / name
             p.write_text('#!%s\n%s' % (sys.executable, PROCESSES))
             p.chmod(0o755)
+        # The Hi's shell is BusyBox's, and it differs from this computer's
+        busybox = shutil.which('busybox')
+        if busybox:
+            os.symlink(busybox, str(bin_dir / 'sh'))
         self.env = dict(os.environ, HI_ROOT=str(r), HI_SETTLE_TIMEOUT='3',
                         HI_READY_TIMEOUT='30', HI_MCU_UTIL_TIMEOUT='3',
                         HI_SCREEN_STAYS='2', HI_SCREEN_TIMEOUT='20',
