@@ -31,6 +31,9 @@ def update():
     old = '%s/before-update-%s' % (hs.BASE, time.strftime('%Y%m%d-%H%M%S'))
     with open(hs.NEW_CONFIG) as f:
         saved = f.read().partition(MARK)
+    # The CFS stays on when it was on
+    cfs_on = hs.CFS_INCLUDE in [l.strip() for l in saved[0].split('\n')]
+    old_cut = hs.cut_x_of(os.path.dirname(hs.NEW_CONFIG) + '/cfs.cfg')
     new = []
     for top, dirs, names in os.walk(FILES):
         for name in names:
@@ -61,6 +64,9 @@ def update():
     for line in hs.take_printer_values(hs.STOCK_CONFIG, hs.NEW_CONFIG):
         hs.say("Taken from stock's settings: " + line)
     hs.use_saved_values(hs.NEW_CONFIG)
+    for line in hs.setup_cfs(os.path.dirname(hs.NEW_CONFIG), cfs_on,
+                             old_cut):
+        hs.say(line)
     # So Fluidd can show and edit the new Klipper's settings
     hs.place_config()
     os.sync()

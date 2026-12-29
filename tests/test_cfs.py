@@ -521,3 +521,50 @@ class CfsTest(unittest.TestCase):
             self.until(lambda: any("chose no CFS slot" in line
                                    for line in p.klippy.output), 30., p)
             self.clean(p)
+
+
+def k1_envelope(body):
+    """HelixScreen's script for a Hi (wrap_with_envelope_k1 in
+    helixscreen-hi src/printer/ams_backend_cfs.cpp)."""
+    return ("SAVE_GCODE_STATE NAME=helix_cfs_load\nBOX_SAVE_FAN\n"
+            "BOX_ERROR_CLEAR\nBOX_CHECK_MATERIAL\n" + body
+            + "\nBOX_RESTORE_FAN\nBOX_MOVE_TO_SAFE_POS\n"
+            "RESTORE_GCODE_STATE NAME=helix_cfs_load")
+
+
+@unittest.skipIf(hi_config.SKIP, "FAKE_HI_SKIP_LIVE=1")
+class HelixScreenTest(unittest.TestCase):
+    """The stock commands HelixScreen's CFS page sends on a Hi."""
+    until = CfsTest.until
+    status = CfsTest.status
+
+    def test_load_swap_unload_and_slot_edit(self):
+        with CfsPrinter() as p:
+            self.until(lambda: self.status(p)['connected'], 20., p)
+            p.gcode("G28")
+            p.gcode(k1_envelope(
+                "BOX_GO_TO_EXTRUDE_POS\nBOX_EXTRUDE_MATERIAL TNN=T1A\n"
+                "BOX_EXTRUDER_EXTRUDE TNN=T1A\nBOX_MATERIAL_FLUSH"))
+            self.assertEqual(self.status(p)['loaded'], 'A')
+            self.assertEqual(p.query('box')['T1']['filament'], 'A')
+            p.gcode(k1_envelope(
+                "BOX_CUT_MATERIAL\nBOX_RETRUDE_MATERIAL\n"
+                "BOX_GO_TO_EXTRUDE_POS\nBOX_NOZZLE_CLEAN\n"
+                "BOX_EXTRUDE_MATERIAL TNN=T1C\nBOX_EXTRUDER_EXTRUDE TNN=T1C\n"
+                "BOX_MATERIAL_FLUSH"))
+            self.assertEqual(self.status(p)['loaded'], 'C')
+            self.assertEqual(p.machine.cuts, 1)
+            p.gcode(k1_envelope("BOX_CUT_MATERIAL\nBOX_RETRUDE_MATERIAL"))
+            self.assertEqual(self.status(p)['loaded'], None)
+            self.assertEqual(p.machine.cuts, 2)
+            p.gcode("BOX_MODIFY_TN_DATA ADDR=1 NUM=B PART=material_type"
+                    " DATA=101001\nBOX_MODIFY_TN_DATA ADDR=1 NUM=B"
+                    " PART=color_value DATA=0FF5500\n"
+                    "BOX_UPDATE_SAME_MATERIAL_LIST\n"
+                    "BOX_ENABLE_AUTO_REFILL ENABLE=0\nBOX_MODIFY_TN T1A=T1B")
+            box = p.query('box')
+            self.assertEqual(box['T1']['material_type'][1], '101001')
+            self.assertEqual(box['T1']['color_value'][1], '0FF5500')
+            self.assertEqual(box['auto_refill'], 0)
+            self.assertEqual(box['map']['T1A'], 'T1B')
+            self.assertEqual(p.hi.traffic.broken_rules, [])

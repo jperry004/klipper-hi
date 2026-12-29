@@ -11,7 +11,7 @@ Run mainline Klipper on the Creality Hi in place of Creality's old closed versio
 
 **Version 1 is done when** one Hi prints a normal single-colour file from start to finish, can pause, resume and cancel, and can be switched back to stock.
 
-**Not in version 1:** CFS, input shaper calibration, other printer models.
+**Not in version 1:** CFS, input shaper calibration, other printer models. (Since then: the CFS, in `docs/CFS_WORK_PACKAGE.md`, works on the fake Hi, not yet on a printer.)
 
 ## 2. Rules
 
