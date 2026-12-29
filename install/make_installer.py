@@ -18,7 +18,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import textwrap
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The package is in comment lines at the end, because it is big: Python skips
@@ -68,8 +67,9 @@ sys.exit(code)
 
 def text(package):
     """The file for a package (tar.gz) that make_package.sh made."""
-    lines = textwrap.wrap(base64.b64encode(package).decode(), 120)
-    return TEXT % (MARK, MARK, '\n'.join('#' + line for line in lines))
+    data = base64.b64encode(package).decode()
+    return TEXT % (MARK, MARK, '\n'.join('#' + data[i:i + 120] for i in
+                                         range(0, len(data), 120)))
 
 
 def package(text):
