@@ -26,7 +26,7 @@ their Hi. If you want things to just work, stay on stock.
 
 ## What works
 
-Tested on one real Hi:
+Tested on two real Hi's, most of it on one:
 
 - Homing, levelling, finding the bed with the nozzle sensor
 - Bed mesh, bed soak and nozzle cleaning before each print
@@ -34,6 +34,8 @@ Tested on one real Hi:
 - Pause, resume and cancel
 - Moving at full speed without printing, 300 mm/s at 12,000 mm/s² on both axes
 - Loading and unloading filament
+- Filament runout: it pauses by itself, and goes on after new filament is loaded
+- The one-paste install and `HI_SETUP`
 - Measuring input shaping, with the Hi's own two sensors
 - Fluidd's Restart and Firmware Restart buttons
 - A fault of an X or Y motor pauses the print
@@ -51,10 +53,10 @@ and bed power.
 - **Creality's own screen and app:** not supported. The screen shows old values,
   and both send stock commands that klipper-hi doesn't have.
 - **Timelapse, and going on after a power cut:** not supported.
-- **Untested on a real printer:** many jobs in a row, the one-paste install,
-  filament runout, printing faster than 250 mm/s, refusing to start or resume
-  without filament, and heating to the print's temperature when loading in a
-  pause.
+- **Untested on a real printer:** many jobs in a row, printing faster than
+  250 mm/s, refusing to start or resume without filament, heating above 250 C
+  when loading in a pause, and the touchscreen part of the one-paste install
+  since its last fix.
 - **HelixScreen:** its buttons during a print were only tried on a simulated
   printer.
 - **Other board firmware:** it was tested with one set of board firmware. The

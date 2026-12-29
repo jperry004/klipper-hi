@@ -10,7 +10,7 @@ The new Klipper runs on one real Hi, the **test printer**.
 
 | Works on the real printer | Works on the fake Hi only |
 |---|---|
-| Levels, homes, finds the bed (10 cold touches within 0.0075 mm) | Unload, cold grab, runout |
+| Levels, homes, finds the bed (10 cold touches within 0.0075 mm) | |
 | A normal job of the owner from start to finish by itself: 2 h 7 min, part gone after the first of 12 pushes, heaters and motors off | First-layer guard (`hi_z_guard`), past learning |
 | Printed two boxes, 50 and 100 layers | |
 | The start code of the owner's sliced files on an empty plate, 12 minutes from cold: bed soak, home, bed mesh, chute purge | |
@@ -20,8 +20,9 @@ The new Klipper runs on one real Hi, the **test printer**.
 | Buzzer, 7 to 14% CPU, no lost messages | |
 | Full speed without printing: 300 mm/s at 12000 mm/s² on X and Y, 18% CPU, no stall, no motor fault | |
 | Load. `RESTART` with a nozzle at 120 C | |
+| On a second Hi (2026-12-29): one-paste install, `HI_SETUP`, unload, load, runout pause, load in the pause, resume | |
 
-Never tried: a start after a power-on, printing faster than 250 mm/s, the touchscreen on the real printer.
+Since then (2026-12-29) also: starts after a power-on, and HelixScreen on the touchscreen. The first test printer's filament sensor is cut: it always reads "filament", so runout and the grab can't work there. Never tried: printing faster than 250 mm/s.
 
 **Done means:** the owner sends his normal sliced files to the test printer, and it prints them and pushes the parts off by itself, day after day. After that the same on his other Hi's, one at a time.
 
