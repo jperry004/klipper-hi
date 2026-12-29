@@ -1,8 +1,9 @@
 # Homes the Creality Hi's Z to the two switches at the top of the frame.
 #
 # 1. Climb with a normal Klipper homing move until both switches trigger.
-#    Each switch stops its own motor. The remembered Z limits the climb; with
-#    no remembered Z it may use the full travel, so it relies on the switches.
+#    Each switch stops its own motor. The remembered Z limits the climb. With
+#    no remembered Z, or with no switch found there (someone moved the gantry
+#    by hand), it may use the full travel, so it relies on the switches.
 # 2. Lower a little, then lift a little with normal moves.
 # 3. Creality's own board-side z_align_up (Hi file [z_align], Hi log) does the
 #    last few mm. Any answer other than "found" is a failure.
@@ -304,26 +305,38 @@ class HiZAlign:
         self.adjuster.adjust_steppers(up, self.slow_speed)
         self.toolhead.wait_moves()
 
-    def _climb(self):
-        dist = self.position_max - self.position_min
-        if self.z_est is not None:
-            dist = min(max(self.top_position - self.z_est, 0.) + MARGIN, dist)
+    def _climb_by(self, dist):
         # The real height is not known yet, so only the distance matters
+        self._set_z(self.top_position - dist)
         pos = self.toolhead.get_position()
         pos[2] = self.top_position
-        self._set_z(self.top_position - dist)
+        homing.HomingMove(self.printer, self.endstops).homing_move(
+            pos, self.quick_speed)
+
+    def _climb(self):
+        full = self.position_max - self.position_min
+        if self.z_est is not None:
+            try:
+                self._climb_by(min(max(self.top_position - self.z_est, 0.)
+                                   + MARGIN, full))
+                return
+            except self.printer.command_error as e:
+                # The remembered Z can't be trusted, so don't use it again
+                self._forget_z_pos()
+                if any(self._pressed()):
+                    # One side is at the top. The other one is not level with
+                    # it, or its switch doesn't work.
+                    self._fail("Z top switches not found: %s. Only one side"
+                               " is at the top. Check both top switches by"
+                               " hand before homing again: the next climb can"
+                               " use the full travel." % (e,))
+            # With the motors off the gantry can be moved by hand
+            self.printer.lookup_object('gcode').respond_info(
+                "Z was moved by hand. Looking for the top switches.")
         try:
-            homing.HomingMove(self.printer, self.endstops).homing_move(
-                pos, self.quick_speed)
+            self._climb_by(full)
         except self.printer.command_error as e:
-            # The remembered Z can't be trusted, so don't use it next time
-            known = self.z_est is not None
-            self._forget_z_pos()
-            msg = "Z top switches not found: %s." % (e,)
-            if known:
-                msg += (" Check both top switches by hand before homing"
-                        " again: the next climb can use the full travel.")
-            self._fail(msg)
+            self._fail("Z top switches not found: %s." % (e,))
 
     def _find_top(self):
         toolhead = self.toolhead

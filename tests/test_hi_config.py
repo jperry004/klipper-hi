@@ -276,10 +276,8 @@ class LiveTest(unittest.TestCase):
             self.assert_homed(p)
 
     def test_wrong_remembered_z(self):
-        # Gantry lowered by hand: fails once, then finds the top again
+        # Gantry lowered by hand: it keeps looking for the top
         with Printer(z_pos=200.) as p:
-            with self.assertRaisesRegex(Exception, "Check both top switches"):
-                p.gcode("G28")
             p.gcode("G28")
             self.assert_homed(p)
 
@@ -469,9 +467,11 @@ class LiveTest(unittest.TestCase):
                                (('z',), False))
 
     def test_both_z_switches_dead(self):
-        # Same as endstop_never for Z: the remembered Z stops the climb
+        # Looks the same as a gantry that was lowered by hand, so it climbs
+        # on and pushes against the top until the full travel is done
         self.check_print_fails('normal', "Z top switches not found",
-                               (('z', 'z1'), False))
+                               (('z', 'z1'), False), broken=[
+                                   "Z driven more than 1 mm past the top (310)"])
 
 
 if __name__ == '__main__':

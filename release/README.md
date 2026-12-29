@@ -45,13 +45,13 @@ and bed power.
 - **Creality's own screen and app:** don't start prints from them. They send
   stock commands that klipper-hi doesn't have.
 - **Timelapse, and going on after a power cut:** not supported.
-- **Untested on a real printer:** starting by itself after a power-on, many
-  jobs in a row, the one-paste install, unloading, filament runout, printing
-  faster than 250 mm/s, the grip when filament is pushed in on a cold nozzle,
-  refusing to start or resume without filament, and heating to the print's
-  temperature when loading in a pause.
+- **Untested on a real printer:** many jobs in a row, the one-paste install,
+  filament runout, printing faster than 250 mm/s, refusing to start or resume
+  without filament, and heating to the print's temperature when loading in a
+  pause.
 - **HelixScreen** (a touchscreen program, not included): version 1.2 starts and
-  connects on a real Hi. Its buttons were only tried on a simulated printer.
+  connects on a real Hi, and its Load and Unload buttons work. The others were
+  only tried on a simulated printer.
 - **Other board firmware:** it was tested with one set of board firmware. The
   installer stops on any other ([HARDWARE.md](HARDWARE.md)).
 
