@@ -60,6 +60,14 @@ Used on 2026-12-27 with Moonraker `43264ce`: a whole print, pause, resume, cance
 
 **Always broken rules:** a board command the fake doesn't understand (it shuts the board down with "Invalid command" and never answers OK), a board reset or flash command, motor function `07`, `03` or `04`, a write to a motor's calibration values or to `0x5e` (FAL), and the machine driven past its travel, more than 1 mm past the top Z switch, more than 1 mm into the bed, or into the cutter zone.
 
+## The CFS box
+
+With `[hi_cfs]` in the config, a pretend CFS box (`fakehi/cfs.py`) answers on the motors' line at address `01`. It was written from the real log `hi_data/log_excerpts/cfs_change.txt`, not from the driver. It answers with the real delays (`FakeHi(..., box_time_scale=0.2)` makes them shorter), follows four slots, the hub, the buffer and the measuring wheel, and switches the head's filament sensor (`!nozzle_mcu:PB15`). X at 278.5 or more presses the cutter switch (`!nozzle_mcu:PB1`).
+
+Tests set the trouble on `fake.box`: `silent`, `late`, `bad_crc`, `jam_in`, `stuck_out`, a short spool (`put_spool(..., mm=)`), `power_cycle(bootloader=)`, and events from `put_spool` and `take_spool`.
+
+**Broken rules for the box:** a request that is not on the work package's list, box functions `06`, `07`, `25`, `56`, `f0` or address `eb`, a request while the box holds a reply, an X or Y move while it holds a long one (over 0.5 s), a motor request while it holds any, a cut or a push into the head with the nozzle below 170 C.
+
 ## What it's built from
 
 Every Hi value says where it came from in the code:

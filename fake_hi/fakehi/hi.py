@@ -9,6 +9,7 @@ import time
 
 from . import DICTS_DIR, dict_path
 from .board import FakeBoard
+from .cfs import FakeBox
 from .machine import Machine
 from .motors import MotorBus
 from .traffic import Traffic
@@ -18,11 +19,17 @@ SLICE = 0.0005  # seconds of machine time per step of the simulation
 
 class FakeHi:
     def __init__(self, cfg, scenario, dicts_dir=DICTS_DIR,
-                 allow_cutter=False):
+                 allow_cutter=False, box_time_scale=1.):
         self.traffic = Traffic()
         self.machine = Machine(cfg, scenario, self.traffic, allow_cutter)
         self.bus = MotorBus(self.machine, self.traffic, scenario)
         self.machine.bus = self.bus
+        # A pretend CFS box, when the config has one
+        self.box = None
+        if 'hi_cfs' in cfg.sections:
+            self.box = FakeBox(self.machine, self.traffic, self.bus.send,
+                               box_time_scale)
+            self.bus.box = self.box
         self.boards = {}
         self.stand_in = []
         for name in cfg.mcu_names():
@@ -83,4 +90,5 @@ class FakeHi:
                 for b in self.boards.values():
                     b.poll(t)
                 self.machine.poll(t)
+                self.bus.poll(t)
             last = now
