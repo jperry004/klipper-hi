@@ -6,8 +6,8 @@ Mainline Klipper for the Creality Hi 3D printer. On the printer it is called
 > **Beta. Use at your own risk.** A mistake can drive the nozzle into the bed
 > or lock up the printer until you turn it off and on. No support is promised.
 >
-> **The CFS (the multi-colour box) is not supported.** It prints in one
-> colour, from the spool holder.
+> **The CFS (the multi-colour box) is not supported yet.** Support is being
+> worked on. For now it prints in one colour, from the spool holder.
 
 Not affiliated with Creality or the Klipper project.
 
@@ -42,7 +42,8 @@ Tested on two real Hi's, most of it on one:
 - A fault of an X or Y motor pauses the print
 - The buzzer
 - Starting by itself after a power-on
-- HelixScreen on the touchscreen: temperatures, homing, load and unload
+- HelixScreen on the touchscreen: temperatures, homing, load and unload, and
+  its buttons during a print
 - Switching between stock and klipper-hi, with a board restart both ways
 
 It takes over what stock measured for your printer: input shaper, nozzle PID
@@ -50,15 +51,13 @@ and bed power.
 
 ## What is missing or untested
 
-- **CFS:** not supported.
+- **CFS:** not supported yet. Support is being worked on.
 - **Creality's own screen and app:** not supported. The screen shows old values,
   and both send stock commands that klipper-hi doesn't have.
 - **Timelapse, and going on after a power cut:** not supported.
 - **Untested on a real printer:** many jobs in a row, printing faster than
   250 mm/s, refusing to start or resume without filament, and heating above
   250 C when loading in a pause.
-- **HelixScreen:** its buttons during a print were only tried on a simulated
-  printer.
 - **Other board firmware:** it was tested with one set of board firmware. The
   installer stops on any other ([HARDWARE.md](HARDWARE.md)).
 
