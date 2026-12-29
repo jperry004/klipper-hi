@@ -85,13 +85,13 @@ Short, plain sentences. After every command: what it shows when it worked.
 
 ## 7. Before it goes public
 
-| Gate | Who | On 2026-12-27 |
+| Gate | Who | On 2026-12-29 |
 |---|---|---|
-| Power off and on, twice: starts by itself, motor settings written | someone at the printer | not done |
+| Power off and on, twice: starts by itself, motor settings written | someone at the printer | done |
 | Ten jobs in a row without help | test printer | 1 of 10 done |
 | One-paste install on a second Hi that still runs stock, and back again | owner | not done |
-| Unload and runout. Load and Fluidd's Restart are done | someone at the printer | not done |
-| Pull requests 12 to 22 merged, and the one in the release repo | owner | open |
+| Runout. Load, Unload and Fluidd's Restart are done | someone at the printer | done 2026-12-29 on a second Hi: paused by itself, loaded, resumed |
+| Pull request 24 merged, and the next export in the release repo | owner | open |
 | Scan clean, licence notices checked | you | |
 
 Everything else can be ready before that. Until the gates are passed the repo stays private, and the version stays `0.1.0-beta.1`.
@@ -145,7 +145,7 @@ Written 2026-12-28. The release repo's branch `first-release` (commit `63bc02e`)
 | No advice in Fluidd to flash the boards. It goes to the log | `hi_old_boards.py` | yes |
 | Input shaping can be measured | `hi_lis2dw.py`, `config/printer.cfg` | yes |
 | No print starts or resumes without filament | `config/macros.cfg` | no |
-| Load makes no cold grab any more, only pushing filament in does. `GRAB_FILAMENT` is gone | `config/macros.cfg` | Load without it: yes. Pushing filament in: no |
+| Load makes no cold grab any more, only pushing filament in does. `GRAB_FILAMENT` is gone | `config/macros.cfg` | yes |
 | Load and unload in a pause heat as hot as the print | `config/macros.cfg` | no |
 | Refusals say only their message | `hi_refuse.py`, `config/macros.cfg` | no |
 | Plain words when the nozzle touches something too early | `hi_probe.py` | no, only the stop itself |
@@ -161,4 +161,4 @@ The docs in `release/` say the same.
 4. Review the 15 files as a stranger would. First `hi_restart.py`: only `-c` and `-s`, never `-u`, and it refuses in a print. Then the notice in `hi_lis2dw.py`, and that the README claims nothing that is "no" in the table.
 5. A mistake? Fix it here in `klipper-hi`, as a pull request into `fully-working`, and export again. Never only in the release repo.
 
-The owner's HelixScreen build is not part of the release.
+Since 2026-12-29 the owner's HelixScreen build is part of the release: `install/get_screen.sh` downloads it from the release `hi-1.2.0-beta.3` of `jperry004/helixscreen-hi`, which he has to publish first.

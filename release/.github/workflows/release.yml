@@ -24,21 +24,25 @@ jobs:
       - name: Build install_hi.py
         run: |
           pip install ziglang==0.17.1
-          python3 install/make_installer.py install_hi.py
+          sh install/get_screen.sh /tmp/helix.tar.gz
+          SCREEN=/tmp/helix.tar.gz python3 install/make_installer.py install_hi.py
           sha256sum install_hi.py > SHA256SUMS
           cat SHA256SUMS
       - name: Check install_hi.py
         run: |
           python3 - <<'EOF'
-          import base64, io, re, tarfile
+          import sys
+          sys.path.insert(0, 'install')
+          from make_installer import package
           text = open('install_hi.py').read()
-          data = re.search(r'DATA = """\n(.*?)\n"""', text, re.S).group(1)
-          tar = tarfile.open(fileobj=io.BytesIO(base64.b64decode(data)))
+          tar = package(text)
           names = tar.getnames()
           for need in ('klipper-hi-package/klipper/klippy/klippy.py',
                        'klipper-hi-package/tools/hi_switch.py',
                        'klipper-hi-package/config/printer.cfg',
                        'klipper-hi-package/config/options.cfg',
+                       'klipper-hi-package/screen/bin/helix-screen',
+                       'klipper-hi-package/screen/COPYRIGHT',
                        'klipper-hi-package/lib/c_helper-softfp.so',
                        'klipper-hi-package/lib/c_helper-hardfp.so'):
               assert need in names, need

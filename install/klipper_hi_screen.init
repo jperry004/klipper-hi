@@ -1,0 +1,39 @@
+#!/bin/sh /etc/rc.common
+# Starts HelixScreen on the touchscreen at boot, next to the new Klipper.
+# Installed as /etc/init.d/klipper_hi_screen. Creality's own screen gets no
+# live data from the new Klipper.
+# HI_ROOT is only set in tests, on a copy of the Hi's files.
+START=99
+
+start() {
+    R=${HI_ROOT:-}
+    # Stock Klipper keeps Creality's screen
+    [ -L "$R/etc/rc.d/S55klipper" ] && return 0
+    # The Hi's shell says yes to kill -0 without a number
+    P=$(cat "$R/tmp/klipper_hi_screen.pid" 2>/dev/null)
+    [ -n "$P" ] && kill -0 "$P" 2>/dev/null && return 0
+    (
+        trap '' HUP
+        # After a power-on the storage may not be mounted yet
+        S=$R/mnt/UDISK/klipper-hi/tools/screen.sh
+        i=0
+        while [ ! -f "$S" ] && [ $i -lt 180 ]; do sleep 1; i=$((i + 1)); done
+        exec sh "$S"
+    ) >/dev/null 2>&1 </dev/null &
+}
+
+# Gives the touchscreen back to Creality's program
+stop() {
+    R=${HI_ROOT:-}
+    PID=$R/tmp/klipper_hi_screen.pid
+    kill "$(cat "$PID" 2>/dev/null)" 2>/dev/null
+    rm -f "$PID"
+    killall helix-screen 2>/dev/null
+    sleep 1
+    "$R/usr/share/klippy-env/bin/python" \
+        "$R/mnt/UDISK/klipper-hi/tools/screen_on.py" \
+        >> "$R/mnt/UDISK/printer_data/logs/helix_boot.log" 2>&1
+    pidof Monitor >/dev/null && return 0
+    C=$(cat "$R/tmp/klipper_hi_monitor" 2>/dev/null)
+    ${C:-$R/usr/bin/Monitor} >/dev/null 2>&1 </dev/null &
+}

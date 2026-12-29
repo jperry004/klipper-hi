@@ -37,25 +37,28 @@ file.
 The printer must be on, idle, with all heaters off, and stock Klipper ready.
 In the folder with the file, on Windows:
 
-    type install_hi.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
+    type install_hi.py | ssh root@PRINTER "cat > /mnt/UDISK/install_hi.py && /usr/share/klippy-env/bin/python /mnt/UDISK/install_hi.py"
 
 On Linux or Mac, use `cat` instead of `type`.
 
 It checks the board firmware, installs, takes over stock's input shaper,
-nozzle PID and bed power, restarts the boards and starts klipper-hi. If the
-connection drops, it keeps running.
+nozzle PID and bed power, restarts the boards and starts klipper-hi. Then the
+touchscreen changes to HelixScreen. If the connection drops, it keeps running.
 
-When it worked, it ends with `New Klipper is ready.` and a line about
-`HI_SETUP`.
+When it worked, it says `New Klipper is ready.` and `HelixScreen is on the
+touchscreen.`, and ends with a line about `HI_SETUP`.
+
+HelixScreen replaces Creality's own screen, which gets no live data from
+klipper-hi and shows old values. To leave Creality's screen on, add
+` --no-screen` at the end of the command, before the last `"`. If HelixScreen
+is on the printer already, it stays as it is.
 
 It changes nothing and stops when:
 
 - a print runs or a heater is on. Wait, then run it again.
 - the board firmware is not the tested one. It prints the versions it found.
   Please report them in an issue. To install anyway, at your own risk, add
-  `--untested-boards` after the `-`:
-
-      type install_hi.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python - --untested-boards"
+  ` --untested-boards` at the end of the command, before the last `"`.
 
 - a board version is not found. Type `RESTART` in Fluidd's console, wait
   until stock is ready, and run it again.

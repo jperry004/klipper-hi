@@ -174,6 +174,51 @@ if what == 'hang':
 sys.exit(1 if what == 'fail' else 0)
 '''
 
+# Stand-ins for the Hi's pidof and killall that only see the copy's programs
+PROCESSES = r'''
+import os, signal, sys
+root = os.environ['HI_ROOT']
+args = sys.argv[1:]
+sig = signal.SIGKILL if '-9' in args else signal.SIGTERM
+name = args[-1]
+found = []
+for pid in filter(str.isdigit, os.listdir('/proc')):
+    try:
+        with open('/proc/%s/cmdline' % pid, 'rb') as f:
+            cmd = f.read().split(b'\0')
+        with open('/proc/%s/environ' % pid, 'rb') as f:
+            ours = ('HI_ROOT=' + root).encode() in f.read().split(b'\0')
+    except OSError:
+        continue
+    if ours and any(os.path.basename(c.decode(errors='replace')) == name
+                    for c in cmd[:2]):
+        found.append(int(pid))
+if os.path.basename(sys.argv[0]) == 'pidof':
+    print(' '.join(map(str, found)))
+else:
+    for pid in found:
+        os.kill(pid, sig)
+sys.exit(not found)
+'''
+
+# Creality's screen: Monitor starts display-server again, and display-server
+# ignores a normal stop, as on a Hi right after a power-on
+MONITOR = '''#!/bin/sh
+while :; do
+    "$HI_ROOT/usr/bin/display-server"
+    sleep 0.2
+done
+'''
+DISPLAY_SERVER = '''#!/bin/sh
+trap '' TERM
+while :; do sleep 0.2; done
+'''
+HELIX = '''#!/bin/sh
+echo "$@" >> "$HI_ROOT/helix_started"
+[ -f "$HI_ROOT/helix_crashes" ] && exit 1
+while :; do sleep 0.2; done
+'''
+
 GOOD_RESTART = ['firmware_restart', 'stop stock',
                 'mcu_util /dev/ttyS2 -c', 'mcu_util /dev/ttyS4 -c',
                 'mcu_util /dev/ttyS3 -c', 'mcu_util /dev/ttyS2 -s',
@@ -220,6 +265,8 @@ class HiCopy:
                     '#!/bin/sh\nexec %s "$@"\n' % (sys.executable,))
         self.script('usr/bin/mcu_util',
                     '#!%s\n%s' % (sys.executable, MCU_UTIL))
+        self.script('usr/bin/Monitor', MONITOR)
+        self.script('usr/bin/display-server', DISPLAY_SERVER)
         self.stock(state='ready')
         self.boards()
         self.mcu({})
@@ -243,8 +290,17 @@ class HiCopy:
             p = bin_dir / name
             p.write_text('#!%s\n%s' % (sys.executable, MOUNT))
             p.chmod(0o755)
+        for name in ('pidof', 'killall'):
+            p = bin_dir / name
+            p.write_text('#!%s\n%s' % (sys.executable, PROCESSES))
+            p.chmod(0o755)
+        # The Hi's shell is BusyBox's, and it differs from this computer's
+        busybox = shutil.which('busybox')
+        if busybox:
+            os.symlink(busybox, str(bin_dir / 'sh'))
         self.env = dict(os.environ, HI_ROOT=str(r), HI_SETTLE_TIMEOUT='3',
                         HI_READY_TIMEOUT='30', HI_MCU_UTIL_TIMEOUT='3',
+                        HI_SCREEN_STAYS='2', HI_SCREEN_TIMEOUT='20',
                         PATH='%s:%s' % (bin_dir, os.environ['PATH']))
         self.env.pop('MCU_UTIL', None)
 
@@ -272,6 +328,23 @@ class HiCopy:
             {'state': 'ready', 'print': 'standby',
              'targets': {'extruder': 0, 'heater_bed': 0}}))
         (self.package / 'klipper/klippy/klippy.py').write_text(NEW_KLIPPY)
+
+    def screen_in_package(self):
+        """A stand-in for HelixScreen in the package."""
+        (self.package / 'screen/bin').mkdir(parents=True)
+        path = self.package / 'screen/bin/helix-screen'
+        path.write_text(HELIX)
+        path.chmod(0o755)
+
+    def creality_screen(self):
+        subprocess.Popen([str(self.root / 'usr/bin/Monitor')], env=self.env,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    def on_screen(self):
+        """Which of the touchscreen's programs run."""
+        return [name for name in ('Monitor', 'display-server', 'helix-screen')
+                if subprocess.run(['pidof', name], env=self.env,
+                                  stdout=subprocess.DEVNULL).returncode == 0]
 
     def boot_new(self):
         """What a power cycle with the new Klipper set to boot leaves."""
@@ -376,4 +449,7 @@ class HiCopy:
     def close(self):
         for pid in self.stock_running() + self.new_running():
             os.kill(pid, 9)
+        for name in ('screen.sh', 'Monitor', 'display-server',
+                     'helix-screen'):
+            subprocess.run(['killall', '-9', name], env=self.env)
         shutil.rmtree(str(self.tmp), ignore_errors=True)

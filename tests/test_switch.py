@@ -3,11 +3,13 @@
 # Run from the repo root: python3 -m unittest discover tests
 import io
 import os
+import struct
 import subprocess
 import sys
 import tarfile
 import time
 import unittest
+from unittest import mock
 
 from test_switch_hi_copy import GOOD_RESTART, REPO, STOCK_INIT, HiCopy
 
@@ -17,6 +19,7 @@ import configfile  # noqa: E402
 import hi_switch  # noqa: E402
 import make_installer  # noqa: E402
 import make_update  # noqa: E402
+import screen_on  # noqa: E402
 
 # Stock's saved settings on a Hi (shape of hi_data/config/printer.cfg, with
 # a nozzle PID like one of the owner's printers has)
@@ -136,17 +139,19 @@ class SwitchTest(unittest.TestCase):
         self.assertFalse(base.exists())
 
     def one_paste(self, *args):
-        """Run make_installer's file like `python -` over SSH does."""
+        """Run make_installer's file as INSTALL.md does over SSH."""
         data = io.BytesIO()
         with tarfile.open(fileobj=data, mode='w:gz') as tar:
             tar.add(str(self.hi.package), 'klipper-hi-package')
         python = self.hi.root / 'usr/share/klippy-env/bin/python'
-        res = subprocess.run([str(python), '-'] + list(args),
-                             env=self.hi.env,
-                             input=make_installer.text(data.getvalue()
-                                                       ).encode(),
-                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             timeout=200)
+        path = self.hi.root / 'mnt/UDISK/install_hi.py'
+        # Windows line ends
+        path.write_bytes(make_installer.text(data.getvalue()
+                                             ).replace('\n', '\r\n').encode())
+        res = subprocess.run([str(python), str(path)] + list(args),
+                             env=self.hi.env, stdout=subprocess.PIPE,
+                             stderr=subprocess.STDOUT, timeout=200)
+        self.assertFalse(path.exists())
         self.assertFalse((self.hi.root
                           / 'mnt/UDISK/klipper-hi-package').exists())
         return res.returncode, res.stdout.decode()
@@ -166,6 +171,85 @@ class SwitchTest(unittest.TestCase):
         code, out = self.one_paste()
         self.assertEqual(code, 1, out)
         self.assertIn("Already installed", out)
+
+    def test_touchscreen(self):
+        before = self.hi.stock_snapshot()
+        self.hi.new_in_package()
+        self.hi.screen_in_package()
+        self.hi.boot_stock()
+        self.hi.creality_screen()
+        code, out = self.one_paste()
+        self.assertEqual(code, 0, out)
+        self.assertIn("HelixScreen is on the touchscreen.", out)
+        self.assertEqual(self.hi.on_screen(), ['helix-screen'])
+        self.assertTrue(self.link('S99klipper_hi_screen'))
+        # Back to stock: Creality's screen again
+        code, out = self.hi.run('switch', 'stock', '--board-restart')
+        self.assertEqual(code, 0, out)
+        time.sleep(1.)
+        self.assertEqual(self.hi.on_screen(), ['Monitor', 'display-server'])
+        self.assertFalse(self.link('S99klipper_hi_screen'))
+        self.assertEqual(self.display_switched_on(), 1)
+        code, out = self.hi.run('switch', 'verify')
+        self.assertEqual(code, 0, out)
+        code, out = self.hi.run('undo')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.hi.stock_snapshot(), before)
+        self.assertEqual(self.hi.on_screen(), ['Monitor', 'display-server'])
+
+    def test_touchscreen_program_crashes(self):
+        # The new Klipper stays, and Creality's screen comes back
+        self.hi.new_in_package()
+        self.hi.screen_in_package()
+        (self.hi.root / 'helix_crashes').write_text('')
+        self.hi.boot_stock()
+        self.hi.creality_screen()
+        code, out = self.one_paste()
+        self.assertEqual(code, 0, out)
+        self.assertIn("New Klipper is ready.", out)
+        self.assertIn("HelixScreen did not stay on", out)
+        time.sleep(1.)
+        self.assertEqual(self.hi.on_screen(), ['Monitor', 'display-server'])
+        self.assertGreaterEqual(self.display_switched_on(), 1)
+
+    def display_switched_on(self):
+        # screen_on.py ran. The copy has no display, so it says so
+        log = self.hi.root / 'mnt/UDISK/printer_data/logs/helix_boot.log'
+        return log.read_text().count('/dev/fb0: ')
+
+    def test_display_on(self):
+        # HelixScreen's sleep switches both off (Hi 6, 2026-12-29)
+        calls = []
+        real = screen_on.fcntl.ioctl
+        screen_on.fcntl.ioctl = lambda f, *args: calls.append(args)
+        self.addCleanup(setattr, screen_on.fcntl, 'ioctl', real)
+        for name in ('fb0', 'disp'):
+            (self.hi.root / 'dev' / name).write_text('')
+        with mock.patch.dict(os.environ, HI_ROOT=str(self.hi.root)):
+            screen_on.main()
+        self.assertEqual(calls, [
+            (0x4611, 0), (0x104, struct.pack('@4L', 0, 0, 0, 0)),
+            (0x102, struct.pack('@4L', 0, 204, 0, 0))])
+
+    def test_touchscreen_left_alone(self):
+        for case in ('--no-screen', 'HelixScreen is there already'):
+            with self.subTest(case):
+                self.hi.close()
+                self.hi = HiCopy()
+                self.hi.new_in_package()
+                self.hi.screen_in_package()
+                self.hi.boot_stock()
+                self.hi.creality_screen()
+                args = [case]
+                if case != '--no-screen':
+                    self.hi.script('etc/init.d/helixscreen', '#!/bin/sh\n')
+                    args = []
+                code, out = self.one_paste(*args)
+                self.assertEqual(code, 0, out)
+                self.assertEqual("It stays as it is" in out, not args, out)
+                self.assertEqual(self.hi.on_screen(),
+                                 ['Monitor', 'display-server'])
+                self.assertFalse(self.link('S99klipper_hi_screen'))
 
     def test_one_paste_install_not_in_a_print(self):
         self.hi.stock(printing='printing')
