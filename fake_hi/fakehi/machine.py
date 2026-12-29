@@ -41,8 +41,17 @@ PROBE_PIN = ('mcu', 'PC7')
 SWAP_PIN = ('nozzle_mcu', 'PA15')
 PROBE_PIN_ACTIVE_LOW = True
 HOME_SWITCHES = {X_SWITCH_PIN: 'x', Y_SWITCH_PIN: 'y'}
+# Hi file: the head's filament sensor !nozzle_mcu:PB15 (reads 0 with
+# filament), and the cutter switch !nozzle_mcu:PB1 (box.cfg switch_pin,
+# reads 0 when the cutter is pressed)
+HEAD_SENSOR_PIN = ('nozzle_mcu', 'PB15')
+CUT_SWITCH_PIN = ('nozzle_mcu', 'PB1')
+# fake: X presses the cutter lever from here on (stock saved cut_pos_x
+# 279.60 on one Hi: work package), and a nozzle below this is too cold to cut
+CUT_SWITCH_X = 278.5
+COLD_CUT = 170.
 MODELLED_INPUTS = (set(STALL_PINS) | set(Z_TOP_PINS) | set(HOME_SWITCHES)
-                   | {PROBE_PIN, SWAP_PIN})
+                   | {PROBE_PIN, SWAP_PIN, HEAD_SENSOR_PIN, CUT_SWITCH_PIN})
 # fake: where the head starts (machine was left mid-way), bed shape,
 # how deep the nozzle may press into the bed before it's a crash
 START = {'x': 133., 'y': 133., 'z': 150., 'z1': 150., 'e': 0.}
@@ -134,6 +143,9 @@ class Machine:
         self.allow_cutter = allow_cutter
         self.bus = None
         self.boards = {}
+        # Filament at the head's sensor. Set by the pretend box, or tests
+        self.head_filament = True
+        self.cuts = 0
         self.pos = dict(START)
         self.x_travel = 0.
         self.last_step_time = None
@@ -305,6 +317,9 @@ class Machine:
         if name in TRAVEL:
             if bus is not None and not bus.follows_steps(name):
                 return  # faulted or disabled motor doesn't follow steps
+            if bus is not None and bus.box is not None and bus.box.holding():
+                self.traffic.broken("%s moved while the box held the line"
+                                    % (name.upper(),))
             new = self.pos[name] + delta
             lo, hi = TRAVEL[name]
             lo -= HOME_OVERTRAVEL  # the home switch end has some room
@@ -322,6 +337,11 @@ class Machine:
                 if new > CUTTER_X and not self.allow_cutter:
                     self.traffic.broken("X moved into the filament cutter"
                                         " zone (X > %g)" % (CUTTER_X,))
+                if self.pos['x'] < CUT_SWITCH_X <= new:
+                    self.cuts += 1
+                    if self.extruder_temp() < COLD_CUT:
+                        self.traffic.broken("filament cut with a cold nozzle"
+                                            " (below %g C)" % (COLD_CUT,))
                 if (self.scenario.name == 'x_fault' and bus is not None
                         and self.x_travel >= self.scenario.fault_after_mm):
                     bus.fault('x')
@@ -407,7 +427,15 @@ class Machine:
             return int(not self.switch_pressed('x'))  # pull-up, low pressed
         if key in (PROBE_PIN, SWAP_PIN):
             return int(self.swap_line_active() != PROBE_PIN_ACTIVE_LOW)
+        if key == HEAD_SENSOR_PIN:
+            return int(not self.head_filament)
+        if key == CUT_SWITCH_PIN:
+            return int(self.pos['x'] < CUT_SWITCH_X)
         return 0
+
+    def extruder_temp(self):
+        h = self.heaters.get('extruder')
+        return h.temp if h is not None else AMBIENT
 
     def read_adc(self, mcu, pin, min_value, max_value, count, adc_max):
         for h in self.heaters.values():

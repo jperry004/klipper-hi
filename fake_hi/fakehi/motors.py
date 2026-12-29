@@ -125,6 +125,8 @@ class MotorBus:
         self.master, self.slave = master, slave
         self.port = os.ttyname(slave)
         self.inbuf = bytearray()
+        # The CFS box on the same line (fakehi/cfs.py), when there is one
+        self.box = None
 
     def fileno(self):
         return self.master
@@ -216,10 +218,27 @@ class MotorBus:
         except (BlockingIOError, OSError):
             pass
 
+    def poll(self, t):
+        if self.box is not None:
+            self.box.poll(t)
+
     def handle(self, raw):
         addr = raw[1]
         payload = raw[3:-1]  # status, func, data...
         func = payload[1] if len(payload) > 1 else -1
+        # The box's frames (fakehi/cfs.py): its address 01, the box
+        # broadcast fe, and 0b to everyone. Motors ignore those (stock
+        # sends them on this same line)
+        if len(raw) >= 6 and (addr in (0x01, 0xfe, 0xeb)
+                              or (addr == 0xff and func == 0x0b)):
+            if self.box is not None:
+                self.box.handle(raw)
+            else:
+                self.traffic.record('box', 'in', raw.hex(' '), func=func)
+            return
+        if self.box is not None and self.box.busy():
+            self.traffic.broken("motor 0x%02x asked while the box held the"
+                                " line: %s" % (addr, raw.hex(' ')))
         self.traffic.record('motor_bus', 'in', raw.hex(' '), addr=addr,
                             func=func)
         rule = motor_frame_rule(func)
