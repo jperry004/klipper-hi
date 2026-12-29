@@ -5,10 +5,8 @@
 # The file's c_helper.so is built for the Hi's ARM computer, and there are no
 # boards here. So the test swaps in this computer's c_helper.so and a
 # stand-in Klipper, and checks the rest of the package as it is.
-import base64
 import io
 import os
-import re
 import sys
 import tarfile
 import unittest
@@ -24,8 +22,7 @@ PKG = 'klipper-hi-package/'
 
 
 def package(text):
-    data = re.search(r'DATA = """\n(.*?)\n"""', text, re.S).group(1)
-    return tarfile.open(fileobj=io.BytesIO(base64.b64decode(data)))
+    return make_installer.package(text)
 
 
 def arm_library(data):
@@ -85,10 +82,12 @@ class ReleaseFileTest(unittest.TestCase):
             '{"state": "ready", "print": "standby",'
             ' "targets": {"extruder": 0, "heater_bed": 0}}')
         hi.boot_stock()
+        path = hi.root / 'mnt/UDISK/install_hi.py'
+        path.write_bytes(self.stand_in().replace('\n', '\r\n').encode())
         res = subprocess.run(
-            [str(hi.root / 'usr/share/klippy-env/bin/python'), '-'],
-            env=hi.env, input=self.stand_in().replace('\n', '\r\n').encode(),
-            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=200)
+            [str(hi.root / 'usr/share/klippy-env/bin/python'), str(path)],
+            env=hi.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            timeout=200)
         out = res.stdout.decode()
         self.assertEqual(res.returncode, 0, out)
         self.assertIn("CFS", out)

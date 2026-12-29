@@ -5,6 +5,7 @@
 # c_helper.so is built for ARM Cortex-A7 (Allwinner T113) and glibc 2.29.
 # The Hi's float ABI is not known, so both are built; install.sh keeps the
 # one that loads. config/ is included if the repo has it.
+# SCREEN=helix.tar.gz puts HelixScreen in it (install/get_screen.sh gets it).
 set -eu
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 OUT=${1:-klipper-hi-package.tar.gz}
@@ -19,6 +20,12 @@ if [ -f "$REPO/config/printer.cfg" ]; then
     cp -R "$REPO/config" "$PKG/config"
 else
     echo "NOTE: no config/printer.cfg: package can only run the connect test"
+fi
+if [ -n "${SCREEN:-}" ]; then
+    mkdir "$PKG/screen"
+    tar -xzf "$SCREEN" -C "$PKG/screen"
+else
+    echo "NOTE: no SCREEN: Creality's screen stays, without live values"
 fi
 # Klipper shows this as its version (Fluidd too)
 (cd "$REPO" && git describe --tags --always --dirty 2>/dev/null || echo '?') \

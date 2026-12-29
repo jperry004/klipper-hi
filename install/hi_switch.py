@@ -10,6 +10,7 @@
 #
 # This file is part of klipper-hi and may be distributed under the GNU GPLv3.
 import fcntl
+import glob
 import hashlib
 import json
 import os
@@ -51,6 +52,11 @@ COVER = BASE + '/tools/klipper_cover.sh'
 # BASE/config is a link to it. Not the other way round: the Hi's Moonraker
 # follows links, and then says the settings are outside its folder.
 CONFIG = hi('/mnt/UDISK/printer_data/config/klipper-hi')
+# HelixScreen, for the touchscreen (screen.sh). Only there if the package has it
+SCREEN = BASE + '/screen'
+SCREEN_INIT = hi('/etc/init.d/klipper_hi_screen')
+SCREEN_LINK = hi('/etc/rc.d/S99klipper_hi_screen')
+SCREEN_PID = hi('/tmp/klipper_hi_screen.pid')
 LINK_RECORD = BASE + '/stock_link'
 MANIFEST = BASE + '/stock_files.sha256'
 # The new Klipper's remembered Z (hi_z_align)
@@ -63,6 +69,9 @@ PORTS = [('mcu', '/dev/ttyS2'), ('bed_mcu', '/dev/ttyS4'),
 READY_TIMEOUT = float(os.environ.get('HI_READY_TIMEOUT', 120))
 SETTLE_TIMEOUT = float(os.environ.get('HI_SETTLE_TIMEOUT', 30))
 MCU_UTIL_TIMEOUT = float(os.environ.get('HI_MCU_UTIL_TIMEOUT', 10))
+# HelixScreen is on when it ran this long without a restart
+SCREEN_STAYS = float(os.environ.get('HI_SCREEN_STAYS', 12))
+SCREEN_TIMEOUT = float(os.environ.get('HI_SCREEN_TIMEOUT', 60))
 
 POWER_CYCLE = "Now power cycle the printer (turn it off and on again)."
 # The only board firmware klipper-hi was tested with (HARDWARE.md, Hi log:
@@ -73,6 +82,7 @@ TESTED_BOARDS = {
     'bed_mcu': '54872883-dirty-20240605_163644-longer-virtual-machine',
 }
 UNTESTED_FLAG = '--untested-boards'
+NO_SCREEN_FLAG = '--no-screen'
 NO_CFS = ("NOTE: the CFS (the multi-colour box) is not supported. Print in"
           " one colour, from the spool holder.")
 MOTORS_NOTE = ("NOTE: a board restart does not restart the X/Y motor drives."
@@ -523,14 +533,53 @@ def set_boot(target):
     if target == 'new':
         if not os.path.islink(NEW_LINK):
             os.symlink('../init.d/klipper_hi', NEW_LINK)
+        if os.path.isdir(SCREEN) and not os.path.islink(SCREEN_LINK):
+            os.symlink('../init.d/klipper_hi_screen', SCREEN_LINK)
         if os.path.islink(STOCK_LINK):
             os.unlink(STOCK_LINK)
     else:
         if not os.path.islink(STOCK_LINK):
             os.symlink(stock_link_target(), STOCK_LINK)
-        if os.path.islink(NEW_LINK):
-            os.unlink(NEW_LINK)
+        for link in (NEW_LINK, SCREEN_LINK):
+            if os.path.islink(link):
+                os.unlink(link)
     os.sync()
+
+
+# ---- The touchscreen
+
+def helix_running():
+    """Process id of HelixScreen, ours or another one, or an empty text."""
+    return subprocess.run(['pidof', 'helix-screen'], stdin=subprocess.DEVNULL,
+                          stdout=subprocess.PIPE).stdout.decode().strip()
+
+
+def start_screen():
+    """HelixScreen on, Creality's screen off. Never stops the switch."""
+    if not os.path.isdir(SCREEN):
+        return
+    say("Starting HelixScreen. The touchscreen goes dark for a moment...")
+    run_init(SCREEN_INIT, 'start')
+    seen, since = None, 0.
+    end = time.monotonic() + SCREEN_TIMEOUT
+    while time.monotonic() < end:
+        now = helix_running()
+        if now and now == seen and time.monotonic() - since > SCREEN_STAYS:
+            say("HelixScreen is on the touchscreen.")
+            return
+        if now != seen:
+            seen, since = now, time.monotonic()
+        time.sleep(0.5)
+    stop_screen()
+    say("NOTE: HelixScreen did not stay on, so Creality's screen is back. It"
+        " shows old values. The new Klipper works: use Fluidd. What happened"
+        " is in helix.log and helix_boot.log in Fluidd's log folder.")
+
+
+def stop_screen():
+    """Creality's screen back on, if HelixScreen from here is running."""
+    if os.path.exists(SCREEN_PID):
+        run_init(SCREEN_INIT, 'stop')
 
 
 # ---- Commands
@@ -572,7 +621,9 @@ def switch(target, board_restart):
     if target == 'new':
         start_new()
         report_ready("New", SOCK)
+        start_screen()
     else:
+        stop_screen()
         start_stock()
         report_ready("Stock", SOCK)
     say(MOTORS_NOTE)
@@ -591,7 +642,7 @@ def stock_files():
     out = {}
     tops = ['/etc/init.d', '/etc/rc.d', '/usr/share/klipper',
             '/usr/share/moonraker/moonraker.conf']
-    ours = (NEW_INIT, NEW_LINK)
+    ours = (NEW_INIT, NEW_LINK, SCREEN_INIT, SCREEN_LINK)
     for top in map(hi, tops):
         paths = [top]
         if os.path.isdir(top):
@@ -695,7 +746,7 @@ def place_config():
     os.symlink(CONFIG, BASE + '/config')
 
 
-def install(untested_ok=False):
+def install(untested_ok=False, screen=True):
     package = os.path.dirname(HERE)
     if os.path.exists(BASE) or os.path.exists(NEW_INIT):
         raise Fail("Already installed. Run undo.sh first.")
@@ -731,6 +782,11 @@ def install(untested_ok=False):
                                         tmp + '/config/printer.cfg'):
             say("Taken from stock's settings: " + line)
         use_saved_values(tmp + '/config/printer.cfg')
+    if screen and os.path.isdir(package + '/screen'):
+        if helix_running() or glob.glob(hi('/etc/init.d/*helix*')):
+            say("HelixScreen is on this printer already. It stays as it is.")
+        else:
+            shutil.copytree(package + '/screen', tmp + '/screen')
     os.mkdir(tmp + '/logs')
     # Klipper rebuilds c_helper.so (and the Hi has no gcc) unless it is newer
     # than every source file, so set the times ourselves
@@ -749,6 +805,9 @@ def install(untested_ok=False):
     shutil.copyfile(HERE + '/klipper_hi.init', NEW_INIT)
     os.chmod(NEW_INIT, 0o755)
     os.chmod(COVER, 0o755)
+    if os.path.isdir(SCREEN):
+        shutil.copyfile(HERE + '/klipper_hi_screen.init', SCREEN_INIT)
+        os.chmod(SCREEN_INIT, 0o755)
     place_config()
     os.sync()
     say("Installed in %s. The printer still starts stock Klipper." % (BASE,))
@@ -756,13 +815,13 @@ def install(untested_ok=False):
         say("No printer config in this package: only connect_test.sh works.")
 
 
-def setup(untested_ok=False):
+def setup(untested_ok=False, screen=True):
     """A new printer in one go: install, switch, restart the boards."""
     try:
         check_idle(SOCK, "stock")
     except Fail as e:
         raise Fail("%s Nothing was changed." % (e,))
-    install(untested_ok)
+    install(untested_ok, screen)
 
     def go():
         switch('new', True)
@@ -779,14 +838,16 @@ def undo():
                    " power cycle, then run undo again.")
     uncover()
     set_boot('stock')
+    stop_screen()
     place_config()
     if os.path.isdir(CONFIG):
         keep = '%s/config-%s' % (SAVED, time.strftime('%Y%m%d-%H%M%S'))
         os.makedirs(SAVED, exist_ok=True)
         os.rename(CONFIG, keep)
         say("Your new-Klipper config was kept in %s" % (keep,))
-    if os.path.exists(NEW_INIT):
-        os.unlink(NEW_INIT)
+    for init in (NEW_INIT, SCREEN_INIT):
+        if os.path.exists(init):
+            os.unlink(init)
     shutil.rmtree(BASE)
     os.sync()
     say("klipper-hi is removed. The printer starts stock Klipper.")
@@ -932,9 +993,9 @@ def detached(name, work):
 
 
 def main(argv):
-    usage = ("usage: install.sh [%s] | switch.sh new|stock [--board-restart] |"
-             " switch.sh status|verify | undo.sh | connect_test.sh [--apply]"
-             % (UNTESTED_FLAG,))
+    usage = ("usage: install.sh [%s] [%s] | switch.sh new|stock"
+             " [--board-restart] | switch.sh status|verify | undo.sh |"
+             " connect_test.sh [--apply]" % (UNTESTED_FLAG, NO_SCREEN_FLAG))
     cmd, args = (argv[0], argv[1:]) if argv else ('', [])
     try:
         if cmd == 'switch' and args == ['status']:
@@ -957,11 +1018,13 @@ def main(argv):
             find_mcu_util()
             lock = locked()  # noqa: F841
             return detached('connect_test', connect_test)
-        elif cmd in ('setup', 'install') and args in ([], [UNTESTED_FLAG]):
+        elif cmd in ('setup', 'install') and not (
+                set(args) - {UNTESTED_FLAG, NO_SCREEN_FLAG}):
             lock = locked()  # noqa: F841
+            how = (UNTESTED_FLAG in args, NO_SCREEN_FLAG not in args)
             if cmd == 'setup':
-                return setup(bool(args))
-            install(bool(args))
+                return setup(*how)
+            install(*how)
         elif cmd == 'undo' and not args:
             lock = locked()  # noqa: F841
             undo()

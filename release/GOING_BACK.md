@@ -1,7 +1,7 @@
 # Back to stock
 
 Stock's files are never edited. Only what starts at boot changes. So stock
-is always one step away.
+is always one step away. Creality's screen comes back with it.
 
 Connect with `ssh root@PRINTER` and go to the tools:
 

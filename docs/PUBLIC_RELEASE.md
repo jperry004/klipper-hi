@@ -161,4 +161,4 @@ The docs in `release/` say the same.
 4. Review the 15 files as a stranger would. First `hi_restart.py`: only `-c` and `-s`, never `-u`, and it refuses in a print. Then the notice in `hi_lis2dw.py`, and that the README claims nothing that is "no" in the table.
 5. A mistake? Fix it here in `klipper-hi`, as a pull request into `fully-working`, and export again. Never only in the release repo.
 
-The owner's HelixScreen build is not part of the release.
+Since 2026-12-29 the owner's HelixScreen build is part of the release: `install/get_screen.sh` downloads it from the release `hi-1.2.0-beta.3` of `jperry004/helixscreen-hi`, which he has to publish first.

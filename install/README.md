@@ -4,13 +4,14 @@
 
 ## A new printer in one paste (PC, Linux or Git Bash)
     pip install ziglang
-    python3 install/make_installer.py install_hi.py
+    sh install/get_screen.sh helix.tar.gz
+    SCREEN=helix.tar.gz python3 install/make_installer.py install_hi.py
 
 Then, with the printer on and idle, on Windows (`cat` instead of `type` elsewhere):
 
-    type install_hi.py | ssh root@PRINTER "/usr/share/klippy-env/bin/python -"
+    type install_hi.py | ssh root@PRINTER "cat > /mnt/UDISK/install_hi.py && /usr/share/klippy-env/bin/python /mnt/UDISK/install_hi.py"
 
-It refuses in a print or with a heater on, and on board firmware other than the tested one (`HARDWARE.md`). Add `--untested-boards` after the `-` to go on anyway. It installs, takes over the printer's own input shaper, nozzle PID and bed power, restarts the boards and starts the new Klipper. After that, once, with an empty plate, type `HI_SETUP` in Fluidd's console: it finds the height of the bed and saves it. Tested on a copy of the Hi's files and on the fake Hi, not yet on a printer.
+It refuses in a print or with a heater on, and on board firmware other than the tested one (`HARDWARE.md`). Add `--untested-boards` at the end, before the last quote, to go on anyway. It puts HelixScreen on the touchscreen, unless there is one already or you add `--no-screen`. It installs, takes over the printer's own input shaper, nozzle PID and bed power, restarts the boards and starts the new Klipper. After that, once, with an empty plate, type `HI_SETUP` in Fluidd's console: it finds the height of the bed and saves it. Tested on a copy of the Hi's files and on the fake Hi, not yet on a printer.
 
 Back to stock: `sh switch.sh stock --board-restart` in `/mnt/UDISK/klipper-hi/tools`.
 

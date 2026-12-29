@@ -17,6 +17,10 @@ It puts Klipper v0.14.0 on the Hi next to Creality's own Klipper. Creality's
 files are never edited. You can switch back to stock at any time
 ([GOING_BACK.md](GOING_BACK.md)).
 
+The touchscreen gets [HelixScreen](https://github.com/prestonbrown/helixscreen),
+in a version with pages that fit the Hi. Creality's own screen gets no live data
+from klipper-hi.
+
 It is for people who know Klipper, can use SSH, and want mainline Klipper on
 their Hi. If you want things to just work, stay on stock.
 
@@ -29,11 +33,13 @@ Tested on one real Hi:
 - Printing parts from normal sliced files
 - Pause, resume and cancel
 - Moving at full speed without printing, 300 mm/s at 12,000 mm/s² on both axes
-- Loading filament
+- Loading and unloading filament
 - Measuring input shaping, with the Hi's own two sensors
 - Fluidd's Restart and Firmware Restart buttons
 - A fault of an X or Y motor pauses the print
 - The buzzer
+- Starting by itself after a power-on
+- HelixScreen on the touchscreen: temperatures, homing, load and unload
 - Switching between stock and klipper-hi, with a board restart both ways
 
 It takes over what stock measured for your printer: input shaper, nozzle PID
@@ -42,16 +48,15 @@ and bed power.
 ## What is missing or untested
 
 - **CFS:** not supported.
-- **Creality's own screen and app:** don't start prints from them. They send
-  stock commands that klipper-hi doesn't have.
+- **Creality's own screen and app:** not supported. The screen shows old values,
+  and both send stock commands that klipper-hi doesn't have.
 - **Timelapse, and going on after a power cut:** not supported.
 - **Untested on a real printer:** many jobs in a row, the one-paste install,
   filament runout, printing faster than 250 mm/s, refusing to start or resume
   without filament, and heating to the print's temperature when loading in a
   pause.
-- **HelixScreen** (a touchscreen program, not included): version 1.2 starts and
-  connects on a real Hi, and its Load and Unload buttons work. The others were
-  only tried on a simulated printer.
+- **HelixScreen:** its buttons during a print were only tried on a simulated
+  printer.
 - **Other board firmware:** it was tested with one set of board firmware. The
   installer stops on any other ([HARDWARE.md](HARDWARE.md)).
 
@@ -79,6 +84,10 @@ By the klipper-hi contributors. Built on:
 - [Jacob10383's K2 Plus custom firmware](https://github.com/Jacob10383/k2-plus-custom-firmware),
   parts of which are in K2-OpenKlipper's motor code
 - [k2-vanilla](https://github.com/night-gnida/k2-vanilla-public)
+
+- [HelixScreen](https://github.com/prestonbrown/helixscreen), copyright 356C LLC,
+  GPL-3.0. The installer has the Hi version; its source is
+  [here](https://github.com/jperry004/helixscreen-hi).
 
 Each file keeps its own copyright notice.
 
