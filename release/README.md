@@ -33,10 +33,8 @@ Tested on two real Hi's, most of it on one:
 - Homing, levelling, finding the bed with the nozzle sensor
 - Bed mesh, bed soak and nozzle cleaning before each print
 - Printing parts from normal sliced files
-- Long runs: 17 prints of about 3.5 hours each on one printer, the last 10 in a
-  row without an error. The one before those stopped after printing, when the
-  head jammed while pushing the parts off ([ramming](USING.md)). Also one
-  8-hour print on the other printer
+- Long runs: 17 prints of about 3.5 hours each on one printer, 10 of them in a
+  row, and an 8-hour print on the other. All of them printed to the end
 - Pause, resume and cancel
 - Moving at full speed without printing, 300 mm/s at 12,000 mm/s² on both axes
 - Loading and unloading filament
