@@ -88,7 +88,7 @@ Short, plain sentences. After every command: what it shows when it worked.
 | Gate | Who | On 2026-12-29 |
 |---|---|---|
 | Power off and on, twice: starts by itself, motor settings written | someone at the printer | done |
-| Ten jobs in a row without help | test printer | 1 of 10 done |
+| Ten jobs in a row without help | test printer | done 2027-01-01 on the second Hi: 10 in a row, about 3.5 hours each, no errors in the log |
 | One-paste install on a second Hi that still runs stock, and back again | owner | not done |
 | Runout. Load, Unload and Fluidd's Restart are done | someone at the printer | done 2026-12-29 on a second Hi: paused by itself, loaded, resumed |
 | Pull request 24 merged, and the next export in the release repo | owner | open |
