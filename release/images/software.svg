@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1316" font-family="Arial, Helvetica, sans-serif" role="img">
+<title>What runs on a Creality Hi with klipper-hi</title>
+<rect width="1200" height="1316" fill="#fff"/>
+<text x="40" y="70" font-size="38" fill="#1b2430" font-weight="700" text-anchor="start">What runs on a Creality Hi with klipper-hi</text>
+<rect x="40" y="96" width="26" height="26" rx="6" fill="#d9f2e0" stroke="#2e9e56" stroke-width="2.5"/>
+<text x="77" y="117" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">From this project</text>
+<rect x="300" y="96" width="26" height="26" rx="6" fill="#dce9fb" stroke="#3b78d1" stroke-width="2.5"/>
+<text x="337" y="117" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">Standard open source</text>
+<rect x="600" y="96" width="26" height="26" rx="6" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="637" y="117" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">Creality's, not changed</text>
+<rect x="920" y="96" width="26" height="26" rx="6" fill="#f1f3f6" stroke="#8f99a6" stroke-width="2.5"/>
+<text x="957" y="117" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">Outside the printer</text>
+<rect x="40" y="146" width="550" height="88" rx="12" fill="#f1f3f6" stroke="#8f99a6" stroke-width="2.5"/>
+<text x="60" y="183" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Slicer</text>
+<text x="60" y="214" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">sends the print files</text>
+<rect x="610" y="146" width="550" height="88" rx="12" fill="#f1f3f6" stroke="#8f99a6" stroke-width="2.5"/>
+<text x="630" y="183" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Phone or browser</text>
+<text x="630" y="214" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">opens Fluidd</text>
+<path d="M590 242v34m-7 -8l7 8l7 -8M583 250l7 -8l7 8" fill="none" stroke="#1b2430" stroke-width="2.5"/>
+<text x="608" y="266" font-size="20" fill="#5a6675" font-weight="400" text-anchor="start">network</text>
+<rect x="40" y="284" width="1120" height="760" rx="18" fill="none" stroke="#b9c1cb" stroke-width="2.5"/>
+<text x="64" y="322" font-size="22" fill="#414d5b" font-weight="700" text-anchor="start">The Hi's computer: Allwinner T113, 2 cores, 500 MB memory</text>
+<rect x="62" y="342" width="375" height="88" rx="12" fill="#d9f2e0" stroke="#2e9e56" stroke-width="2.5"/>
+<text x="82" y="379" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">HelixScreen</text>
+<text x="82" y="410" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">touchscreen, adapted for the Hi</text>
+<rect x="457" y="342" width="375" height="88" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="477" y="379" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Fluidd</text>
+<text x="477" y="410" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">web page</text>
+<path d="M212 438v34m-7 -8l7 8l7 -8M205 446l7 -8l7 8" fill="none" stroke="#1b2430" stroke-width="2.5"/>
+<text x="230" y="462" font-size="20" fill="#5a6675" font-weight="400" text-anchor="start">the screen and the web page talk to Moonraker</text>
+<rect x="62" y="480" width="770" height="88" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="82" y="517" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Moonraker</text>
+<text x="82" y="548" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">passes files and commands to Klipper</text>
+<path d="M212 576v34m-7 -8l7 8l7 -8M205 584l7 -8l7 8" fill="none" stroke="#1b2430" stroke-width="2.5"/>
+<text x="230" y="600" font-size="20" fill="#5a6675" font-weight="400" text-anchor="start">inside the same computer</text>
+<rect x="62" y="618" width="385" height="116" rx="12" fill="#dce9fb" stroke="#3b78d1" stroke-width="2.5"/>
+<text x="82" y="655" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Klipper</text>
+<text x="82" y="686" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">mainline: plans the moves,</text>
+<text x="82" y="714" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">runs the heaters and the G-code</text>
+<rect x="447" y="618" width="385" height="116" rx="12" fill="#d9f2e0" stroke="#2e9e56" stroke-width="2.5"/>
+<text x="467" y="655" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">klipper-hi</text>
+<text x="467" y="686" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">motors, nozzle sensor,</text>
+<text x="467" y="714" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">first-layer check, macros</text>
+<rect x="852" y="342" width="286" height="392" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="872" y="379" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Camera</text>
+<text x="872" y="410" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">video for the web page,</text>
+<text x="872" y="438" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">not through Klipper</text>
+<rect x="62" y="752" width="1076" height="88" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="82" y="789" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Python 3.9</text>
+<text x="82" y="820" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">runs Klipper and Moonraker</text>
+<rect x="62" y="854" width="1076" height="88" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="82" y="891" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Linux (OpenWrt 21.02, Creality's build)</text>
+<text x="82" y="922" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">Wi-Fi, display, touch and camera drivers, start-up</text>
+<rect x="62" y="956" width="1076" height="66" rx="12" fill="#fff" stroke="#8f99a6" stroke-width="2.5" stroke-dasharray="9 7"/>
+<text x="82" y="997" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">Creality's own Klipper and screen program stay installed, switched off. You can switch back.</text>
+<path d="M590 1052v34m-7 -8l7 8l7 -8M583 1060l7 -8l7 8" fill="none" stroke="#1b2430" stroke-width="2.5"/>
+<text x="608" y="1076" font-size="20" fill="#5a6675" font-weight="400" text-anchor="start">cables inside the printer</text>
+<rect x="40" y="1094" width="1120" height="196" rx="18" fill="none" stroke="#b9c1cb" stroke-width="2.5"/>
+<text x="64" y="1132" font-size="22" fill="#414d5b" font-weight="700" text-anchor="start">The boards: they keep Creality's firmware, nothing is flashed</text>
+<rect x="62" y="1152" width="254" height="116" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="82" y="1189" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Main board</text>
+<text x="82" y="1220" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">X, Y and Z moves,</text>
+<text x="82" y="1248" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">bed heater</text>
+<rect x="336" y="1152" width="254" height="116" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="356" y="1189" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Nozzle board</text>
+<text x="356" y="1220" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">extruder, hotend,</text>
+<text x="356" y="1248" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">nozzle sensor</text>
+<rect x="610" y="1152" width="254" height="116" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="630" y="1189" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">Bed board</text>
+<text x="630" y="1220" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">vibration sensor for</text>
+<text x="630" y="1248" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">input shaping</text>
+<rect x="884" y="1152" width="254" height="116" rx="12" fill="#fde8d0" stroke="#dd8426" stroke-width="2.5"/>
+<text x="904" y="1189" font-size="25" fill="#1b2430" font-weight="700" text-anchor="start">X and Y motors</text>
+<text x="904" y="1220" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">own controllers,</text>
+<text x="904" y="1248" font-size="21" fill="#414d5b" font-weight="400" text-anchor="start">report motor faults</text>
+</svg>

@@ -21,6 +21,8 @@ The touchscreen gets [HelixScreen](https://github.com/prestonbrown/helixscreen),
 in a version with pages that fit the Hi. Creality's own screen gets no live data
 from klipper-hi.
 
+![The software on the Hi, from the touchscreen down to the boards, and which parts are still Creality's](images/software.svg)
+
 It is for people who know Klipper, can use SSH, and want mainline Klipper on
 their Hi. If you want things to just work, stay on stock.
 
@@ -31,6 +33,8 @@ Tested on two real Hi's, most of it on one:
 - Homing, levelling, finding the bed with the nozzle sensor
 - Bed mesh, bed soak and nozzle cleaning before each print
 - Printing parts from normal sliced files
+- Long runs: 17 prints of about 3.5 hours each on one printer, 10 of them in a
+  row, and an 8-hour print on the other. All of them printed to the end
 - Pause, resume and cancel
 - Moving at full speed without printing, 300 mm/s at 12,000 mm/s² on both axes
 - Loading and unloading filament
@@ -55,9 +59,9 @@ and bed power.
 - **Creality's own screen and app:** not supported. The screen shows old values,
   and both send stock commands that klipper-hi doesn't have.
 - **Timelapse, and going on after a power cut:** not supported.
-- **Untested on a real printer:** many jobs in a row, printing faster than
-  250 mm/s, refusing to start or resume without filament, and heating above
-  250 C when loading in a pause.
+- **Untested on a real printer:** printing faster than 250 mm/s, refusing to
+  start or resume without filament, and heating above 250 C when loading in a
+  pause.
 - **Other board firmware:** it was tested with one set of board firmware. The
   installer stops on any other ([HARDWARE.md](HARDWARE.md)).
 
